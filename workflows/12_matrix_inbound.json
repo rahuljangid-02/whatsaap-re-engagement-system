@@ -1,0 +1,86 @@
+{
+  "id": "MatrixInbound001",
+  "name": "Matrix A | Retailer conversation",
+  "nodes": [
+    {
+      "name": "Authenticated matrix-inbound",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "4815b342-c44d-421a-b2bd-049d23183d1f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SET_INBOUND_ID",
+          "name": "Matrix incoming"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "matrix-inbound",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "position": [
+        0,
+        0
+      ],
+      "id": "f8311db1-2b3d-4ced-abf6-2295548b96ae"
+    },
+    {
+      "name": "Identify, quote and sync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://recovery:5680/event",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "position": [
+        280,
+        0
+      ],
+      "id": "629bae03-eead-49a1-89a6-08040f04d22c"
+    }
+  ],
+  "connections": {
+    "Authenticated matrix-inbound": {
+      "main": [
+        [
+          {
+            "node": "Identify, quote and sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "versionId": "0cac8029-c4ef-41ef-a8d8-41db8432cfb3"
+}

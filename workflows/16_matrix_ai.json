@@ -1,0 +1,138 @@
+{
+  "id": "MatrixGemini0001",
+  "name": "Matrix | Gemini classification",
+  "nodes": [
+    {
+      "name": "Authenticated matrix-ai",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "df841e3c-7a4b-4f69-b690-ad26c3a48062",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "matrix-ai",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "position": [
+        0,
+        0
+      ],
+      "id": "71863da3-4ad7-41c5-add7-e51721c1fe04"
+    },
+    {
+      "name": "Redeem one-time request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://recovery:5680/claim/ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "position": [
+        280,
+        0
+      ],
+      "id": "c51047d0-6205-474b-98d3-a1284b1f8816"
+    },
+    {
+      "name": "Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "SET_GEMINI_ID",
+          "name": "Gemini"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "nodeCredentialType": "googlePalmApi"
+      },
+      "position": [
+        560,
+        0
+      ],
+      "id": "b4cdbe55-da1a-4a8b-b895-ea8622bb2a63"
+    }
+  ],
+  "connections": {
+    "Authenticated matrix-ai": {
+      "main": [
+        [
+          {
+            "node": "Redeem one-time request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redeem one-time request": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "versionId": "3a9a9dd6-4550-4dac-9993-793043393074"
+}

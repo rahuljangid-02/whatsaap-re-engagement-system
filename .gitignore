@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.recovery/
+n8n_data/
+node_modules/
+data/*
+!data/products.csv
+!data/inventory.csv
+*.sqlite*
+*.log

@@ -1,0 +1,4 @@
+{
+  "P001":{"minimum_selling_price":330,"maximum_discount_percent":5,"bulk_quantity_threshold":100,"discount_step":1,"maximum_negotiation_attempts":2,"approval_required":false},
+  "default":{"maximum_discount_percent":0,"bulk_quantity_threshold":1,"discount_step":1,"maximum_negotiation_attempts":0,"approval_required":true}
+}

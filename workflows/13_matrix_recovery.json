@@ -1,0 +1,82 @@
+{
+  "id": "MatrixRecover001",
+  "name": "Matrix B | Recover inactive enquiries",
+  "nodes": [
+    {
+      "name": "Every 15 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 15
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ],
+      "id": "7b00d55e-2d8e-45a4-ae7a-9dd7bd1f9a47"
+    },
+    {
+      "name": "Recheck, recover and reconcile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://recovery:5680/tick",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "position": [
+        280,
+        0
+      ],
+      "id": "96b9f683-e5c4-4f31-baa7-b05555f00bb2"
+    }
+  ],
+  "connections": {
+    "Every 15 seconds": {
+      "main": [
+        [
+          {
+            "node": "Recheck, recover and reconcile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "versionId": "eaec5be1-f8b9-4659-88db-545fe6256411"
+}

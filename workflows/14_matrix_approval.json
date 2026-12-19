@@ -1,0 +1,86 @@
+{
+  "id": "MatrixApprove001",
+  "name": "Matrix C | Approval and attribution",
+  "nodes": [
+    {
+      "name": "Authenticated matrix-decision",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "dcb4c12d-2fb9-475c-821d-5512b1c9f7aa",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixManager001",
+          "name": "Matrix operator"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "matrix-decision",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "position": [
+        0,
+        0
+      ],
+      "id": "caca3e37-8717-4734-b33f-23b264d2e0b6"
+    },
+    {
+      "name": "Resolve approval or read conversions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://recovery:5680/decision",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "position": [
+        280,
+        0
+      ],
+      "id": "02949cbc-96ee-4452-951e-b9e922f756fe"
+    }
+  ],
+  "connections": {
+    "Authenticated matrix-decision": {
+      "main": [
+        [
+          {
+            "node": "Resolve approval or read conversions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "versionId": "bacf0d2a-3e88-4b53-9116-d6d03f59ee91"
+}

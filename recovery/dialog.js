@@ -1,0 +1,91 @@
+const policies=require('./policies.json')
+const sales=require('../sales/sales')
+const day=86400000
+const aliases={P001:['cement','सीमेंट'],P002:['tmt','steel','सरिया'],P003:['paint','पेंट'],P004:['bricks','ईंट'],P005:['sand','रेत'],P006:['white cement','सफेद सीमेंट']}
+function parse(text,products){
+ let t=text.toLowerCase().trim().replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406))
+ const product=products.flatMap(p=>[p.product_name.toLowerCase(),p.product_id.toLowerCase(),...(aliases[p.product_id]||[])].map(k=>[k,p])).sort((a,b)=>b[0].length-a[0].length).find(([k])=>t.includes(k))?.[1]
+ const discount=t.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|प्रतिशत)/)
+ const quantity=t.replace(discount?.[0]||'','').match(/(?:^|\s)(\d{1,7})(?=\s|$|bags?|kg|बोरी)/)?.[1]
+ const rules=[
+ ['STOP',/\bstop\b|unsubscribe|opt out|मत भेज|message mat/],['DECLINE',/not interested|cancel|decline|don't want|do not confirm|नहीं चाहिए|nahi chahiye/],
+ ['HUMAN',/human|wholesaler|manager|मालिक/],['LATER',/later|tomorrow|callback|call me|baad|कल|बाद/],
+ ['CONFIRM',/^(?:confirm order|i confirm (?:my |the )?order|ऑर्डर पक्का|order confirm karo)[.!]?$/],
+ ['ACCEPT',/^(accept|accept offer|deal|agreed|manzoor|मंजूर|स्वीकार)[.!]?$/],
+ ['LOWER',/lower|less than|still high|reject offer|aur kam|और कम/],
+ ['DISCOUNT',/discount|%|छूट|kam karo/],['PRICE_HIGH',/too high|expensive|costly|price high|महंगा|महँगा|meh[ae]?nga|mahanga/],
+ ['DELIVERY',/delivery|डिलीवरी/],['ALTERNATIVES',/alternative|दूसरा/],['PENDING',/how to order|place order|checkout|buy now/],['PRICE',/rate|price|भाव|कीमत/]]
+ let intent=rules.find(([,r])=>r.test(t))?.[0]||(product||quantity?'ENQUIRY':'UNKNOWN')
+ return {intent,product,qty:Number(quantity)||0,discount:Number(discount?.[1]||0),lang:/[\u0900-\u097f]/.test(t)?1:/chahiye|karo|bhai|hai|kam|mehnga|manzoor/.test(t)?2:undefined}
+}
+function price(p,qty){
+ const policy=policies[p.product_id]||policies.default,base=Math.round(p.unit_price*100)
+ const floor=Math.max(Math.ceil(100*(policy.minimum_selling_price||0)),Math.ceil(base*(100-policy.maximum_discount_percent)/100))
+ return {base,floor,policy,allowed:qty>=policy.bulk_quantity_threshold&&floor<base}
+}
+function quote(s,p,stock,now,unit){
+ const result=sales({product:p.product_id,quantity:s.qty},[p],[{product_id:p.product_id,available_stock:stock}],s.id)
+ if(!result.success){s.quote=null;s.reason=stock<Math.max(s.qty,+p.min_order_qty)?'STOCK':'INCOMPLETE';s.stage='QUALIFIED';return result.message}
+ const {base,floor}=price(p,s.qty)
+ if(!Number.isSafeInteger(unit)||unit<floor||unit>base)throw Error('price')
+ s.quote={id:crypto.randomUUID(),product:p.product_id,qty:s.qty,unit,total:s.qty*unit,expires:now+day,created:now}
+ s.stage='QUOTATION_SENT';s.reason='QUOTE';s.offer=null
+ return p.product_name+' × '+s.qty+' · INR '+unit/100+' = INR '+s.quote.total/100+' · '+['before tax and delivery. Valid 24h. Reply Confirm Order or Discuss Price.','कर और डिलीवरी अलग। 24 घंटे मान्य। ऑर्डर पक्का या भाव बताएं।','Tax aur delivery alag. 24h valid. Confirm Order ya Discuss Price?'][s.lang]
+}
+function respond(s,x,p,stock,now,ops){
+ const say=(...a)=>a[s.lang],i=x.intent
+ const stop=(stage,status,msg)=>{s.stage=stage;s.status=status;s.reason=null;return msg}
+ if(i==='STOP'){s.consent=false;return stop('LOST','OPT_OUT',say('Reminders stopped.','संदेश बंद हैं।','Reminders band hain.'))}
+ if(i==='DECLINE')return stop('LOST','STOPPED',say('Enquiry closed.','पूछताछ बंद।','Enquiry band hai.'))
+ if(s.approval)return say('Your request is with the wholesaler.','आपका अनुरोध समीक्षा में है।','Request review mein hai.')
+ if(i==='HUMAN')return ops.escalate()
+ if(i==='LATER'){s.reason='CALLBACK';s.pause=x.callback||null;return say('Reminders paused until your requested time or next message.','अगले संपर्क तक संदेश रोक दिए।','Agli baat tak reminders band hain.')}
+ s.pause=null
+ if(s.reason==='CALLBACK')s.reason=s.offer?'DISCOUNT':s.quote?'QUOTE':'INCOMPLETE'
+ if(!p){s.reason='INCOMPLETE';return say('Which material and quantity do you need?','कौन सा सामान और कितनी मात्रा चाहिए?','Kaunsa material aur kitna chahiye?')}
+ const {policy,base,floor,allowed}=price(p,s.qty)
+ if(!s.qty){s.reason=i==='PRICE'?'PRICE':'INCOMPLETE';s.stage='QUALIFIED';return p.product_name+' · INR '+p.unit_price+'/'+p.unit+' · '+say('What quantity?','कितनी मात्रा?','Kitna chahiye?')}
+ if(s.qty>stock||s.qty<+p.min_order_qty)return quote(s,p,stock,now,base)
+ if(!s.quote||s.quote.expires<=now||s.quote.unit<floor||s.quote.unit>base)return quote(s,p,stock,now,base)
+ if(i==='CONFIRM'&&!s.offer)return ops.order()
+ if(s.offer&&['ACCEPT','CONFIRM'].includes(i))return quote(s,p,stock,now,s.offer)
+ if(i==='PRICE_HIGH'||i==='LOWER'&&!s.offer){
+ if(s.offer)return ops.escalate()
+ s.stage='NEGOTIATING';s.reason='PRICE_HIGH';return say('What price range would work for you?','आपका बजट कितना है?','Aapka budget kitna hai?')}
+ if(i==='DISCOUNT'||i==='LOWER'){
+ s.requested=x.discount
+ if(!allowed||s.tries>=policy.maximum_negotiation_attempts||s.offer&&(i==='LOWER'||s.offer===floor&&x.discount>s.offered))return ops.escalate()
+ const pct=Math.floor((x.discount||policy.discount_step)/policy.discount_step)*policy.discount_step
+ if(!pct)return say('What discount would you like?','कितनी छूट चाहिए?','Kitna discount chahiye?')
+ s.tries++
+ s.offer=Math.min(s.offer||s.quote.unit,Math.max(floor,Math.ceil(base*(100-pct)/100)))
+ s.offered=+(100*(base-s.offer)/base).toFixed(2)
+ if(policy.approval_required)return ops.escalate()
+ s.stage='NEGOTIATING';s.reason='DISCOUNT';s.strategy=pct>s.offered?'COUNTER_OFFER':'OFFER_DISCOUNT'
+ return 'INR '+s.offer/100+'/'+p.unit+' · '+say('Reply Accept for a revised quote.','नई दर के लिए मंजूर लिखें।','Naye quote ke liye Accept likhein.')}
+ if(i==='DELIVERY'){s.reason='DELIVERY';return say('Which delivery location?','डिलीवरी कहाँ चाहिए?','Delivery kahan chahiye?')}
+ if(i==='ALTERNATIVES'){s.reason='INCOMPLETE';return say('Which alternative material?','दूसरा कौन सा सामान?','Dusra material kaunsa?')}
+ if(i==='PENDING'||i==='ACCEPT')s.reason='PENDING'
+ return (s.offer?'INR '+s.offer/100+' · Accept?':'INR '+s.quote.total/100+' · '+say('Confirm Order, change quantity or discuss price?','ऑर्डर पक्का, मात्रा बदलें या भाव बताएं?','Confirm Order, quantity badlein ya price discuss karein?'))
+}
+const copy={
+ PRICE_HIGH:['What target price should we review?','किस भाव पर बात करें?','Kis rate par baat karein?','DISCUSS_PRICE'],
+ DISCOUNT:['Continue with the offer or revise quantity?','ऑफ़र रखें या मात्रा बदलें?','Offer rakhein ya quantity badlein?','COUNTER_OFFER'],
+ INCOMPLETE:['What quantity and material should I check?','कौन सा सामान और कितना?','Kaunsa material aur kitna?','RESUME_ENQUIRY'],
+ PRICE:['What volume should I price?','कितनी मात्रा का भाव चाहिए?','Kitni quantity ka rate chahiye?','RESUME_ENQUIRY'],
+ QUOTE:['Review the quote or change quantity?','भाव देखें या मात्रा बदलें?','Quote dekhein ya quantity badlein?','REMIND'],
+ PENDING:['Ready to confirm the order?','ऑर्डर पक्का करें?','Order confirm karein?','RESUME_ORDER'],
+ STOCK:['Stock is available again. Check a fresh quote?','स्टॉक आया है। नया भाव देखें?','Stock aa gaya. Naya rate chahiye?','RESTOCK_NOTIFICATION'],
+ DELIVERY:['Where should we deliver?','डिलीवरी कहाँ चाहिए?','Delivery kahan chahiye?','CLARIFY_DELIVERY'],
+ CALLBACK:['Is now a good time to continue?','अभी बात करें?','Ab baat karein?','SCHEDULE_CALLBACK'],
+ REPEAT:['Do you need a refill?','फिर से सामान चाहिए?','Phir se maal chahiye?','REMIND']
+}
+function draft(s){
+ const row=copy[s.reason]
+ let question=row[s.lang]
+ if(s.reason==='INCOMPLETE'&&s.product)question=copy.PRICE[s.lang]
+ if(s.count)question=['Continue, request a callback or close this enquiry?','आगे बढ़ें, कॉल लें या पूछताछ बंद करें?','Aage badhein, callback lein ya enquiry band karein?'][s.lang]
+ const context=[s.name||s.greeting,s.qty||'',s.product,s.offer?'INR '+s.offer/100+'/'+s.unit:s.quote?'INR '+s.quote.total/100:''].filter(Boolean).join(' · ')
+ return {message:context+' — '+question,strategy:s.count?'RESUME_ENQUIRY':row[3]}
+}
+module.exports={parse,price,quote,respond,draft}

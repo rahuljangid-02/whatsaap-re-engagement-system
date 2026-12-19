@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Matrix · Sales recovery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f0;color:#16332e;font:15px/1.5 system-ui}header{background:#123e38;color:white;padding:22px 6%;display:flex;align-items:center;gap:18px}header b{font-size:21px}header span{margin-left:auto;color:#bce6d6}main{max-width:1180px;margin:4vh auto;padding:0 4%}h1{font:normal clamp(32px,4vw,52px) Georgia;margin:18px 0}h2{font-size:18px;margin:0 0 14px}article,section{background:white;border:1px solid #dee3da;border-radius:14px;padding:20px;overflow:auto}section{margin:16px 0}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}article b{display:block;font-size:26px;margin-top:8px}article:first-child{background:#d8edb4}input,button,select{padding:10px 14px;border-radius:8px;border:1px solid #b2c5be;font:inherit;max-width:100%}button{background:#126552;color:white;cursor:pointer}button:hover{background:#134238}table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}th,td{border-bottom:1px solid #eee;padding:9px}progress{width:100%;accent-color:#128467;height:14px}.row{display:grid;grid-template-columns:130px 1fr 44px;align-items:center;gap:12px;margin:10px 0}.muted,small{color:#536860}p{margin:8px 0}#alert{color:#923917}form{display:flex;flex-wrap:wrap;gap:8px}#mode{font-size:13px}
+</style>
+<header><b>Matrix co.</b> / Growth <span id="mode">Local workspace</span></header>
+<main><h1>Sales recovery</h1>
+<form id="login"><input type="password" id="key" placeholder="Operator key from .env" autocomplete="off" required><button>Open dashboard</button></form><p id="alert" role="status"></p>
+<div id="board" hidden><button id="refresh">Refresh</button> <small id="time"></small>
+<section id="agentInbox" hidden><h2>WhatsApp agent · all conversations</h2><p id="scan"></p>
+<table><thead><tr><th>Ending</th><th>Last buyer message (IST)</th><th>CMS stage</th><th>Consent</th><th>Follow-up check</th><th>Last delivery</th></tr></thead><tbody id="inboxRows"></tbody></table>
+<small>These checks use current chat and CMS data. Kipps manages its own timers. Extra replies alone do not prove a reminder was delivered.</small></section>
+<h2>Local order and outreach records</h2>
+<p class="muted">Revenue is attributed to confirmed orders following accepted outreach within the configured window. Incremental lift is unknown.</p>
+<div id="cards"></div><section><h2>Recovery funnel</h2><div id="funnel"></div><small>Funnel counts are distinct enquiries. Response rate uses distinct retailers.</small></section>
+<section><h2>Drop-offs and outreach</h2><p id="reasons"></p><select id="filter" aria-label="Delivery state"><option value="">All attempts</option><option>PREVIEW</option><option>ACCEPTED</option><option>REVIEW</option><option>SENDING</option></select><table><thead><tr><th>Reason</th><th>Strategy</th><th>State</th><th>Attempts</th><th>Replies</th></tr></thead><tbody id="rows"></tbody></table><p id="empty"></p></section>
+<section><h2>Wholesaler decisions</h2><div id="queue"></div></section></div></main><script src="/dash.js"></script></html>

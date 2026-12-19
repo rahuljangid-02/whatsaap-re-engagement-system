@@ -1,0 +1,137 @@
+{
+  "id": "MatrixGateway001",
+  "name": "Matrix | Kipps transport",
+  "nodes": [
+    {
+      "name": "Authenticated matrix-kipps",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "50654c97-1a6c-4c47-87f7-3917de03791e",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "matrix-kipps",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "position": [
+        0,
+        0
+      ],
+      "id": "98ea2adf-d9c2-4d4a-a097-bba3e939bbf0"
+    },
+    {
+      "name": "Redeem one-time request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "MatrixPrivate001",
+          "name": "Matrix internal"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://recovery:5680/claim/kipps",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "position": [
+        280,
+        0
+      ],
+      "id": "e72e072c-a1ff-4b7e-9fbb-3b80d5bb466e"
+    },
+    {
+      "name": "Kipps API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SET_KIPPS_ID",
+          "name": "Kipps API"
+        }
+      },
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ \"https://backend.kipps.ai\" + $json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}"
+      },
+      "position": [
+        560,
+        0
+      ],
+      "id": "7c1f177b-2408-4300-9a85-68bb11f1e8b7"
+    }
+  ],
+  "connections": {
+    "Authenticated matrix-kipps": {
+      "main": [
+        [
+          {
+            "node": "Redeem one-time request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redeem one-time request": {
+      "main": [
+        [
+          {
+            "node": "Kipps API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "versionId": "a0a9acb8-8ee5-423e-b49e-c6daeb4ea077"
+}
