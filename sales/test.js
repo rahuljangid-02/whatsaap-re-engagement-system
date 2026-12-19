@@ -31,9 +31,11 @@ for (const n of wf.nodes.filter(n=>n.parameters.jsCode)) new (async()=>{}).const
 assert.ok(wf.nodes.find(n=>n.name==='Calculate').parameters.jsCode.startsWith(sales.toString()));
 console.log('Sales validations and generated n8n code passed.');
 const prompt=fs.readFileSync(__dirname+'/kipps-prompt.txt','utf8');
-const menu=prompt.split(/\r?\n/).find(line=>line.startsWith('Welcome to Matrix'));
+const menu=prompt.replaceAll('\r','').split('Pick a product:\n')[1].split('\n\nReply with one number or product name.')[0].split('\n');
+assert.equal(menu.length,catalog.length);
+assert.ok(!prompt.includes('No line breaks'));
 for(const [i,p] of catalog.entries()){
-  assert.ok(menu.includes((i+1)+' '+p.product_name),p.product_name);
+  assert.equal(menu[i],(i+1)+'. '+p.product_name);
   assert.ok(prompt.includes(p.product_name+' '+p.min_order_qty+' '),p.product_name);
 }
 assert.equal(check('PREVIEW',40,'Wall Paint').total_amount,10000);

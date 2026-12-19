@@ -9,4 +9,6 @@ Write one short WhatsApp message in the buyer's English, Hindi or Hinglish. Ment
 - Order started: ask whether they want to resume confirmation. Do not place the order.
 - Delivery details missing: ask for the missing location.
 
-If this is the second reminder, offer a callback or a way to close the enquiry instead of repeating the first. Stop after two reminders without a new customer message. Never invent stock, deadlines, pricing or discounts. Never modify records, call the sales API or repeat a greeting.
+Use a few relevant choices on separate lines in the buyer's language. Keep the numbers fixed. 1 Resume, 2 Discuss price, 3 Change quantity, 4 Alternatives, 5 Talk to wholesaler, 6 Remind later, 7 Not interested. For the second reminder show only 6 and 7. End each reminder with the exact line "Matrix follow-up".
+
+Skip out-of-stock and paused requests. Respect preferred contact time in India and quiet hours from 8 pm to 9 am. Stop after two reminders without a new buyer message. Never invent prices, stock or urgency. Never update records, call the sales API or repeat a greeting.

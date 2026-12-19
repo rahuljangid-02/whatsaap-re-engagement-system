@@ -25,5 +25,20 @@
   "human_approval_required": "boolean",
   "order_id": "text",
   "recovered_revenue": "number",
-  "conversion_source": "text"
+  "conversion_source": "text",
+  "preferred_product": "text",
+  "average_order_value": "number",
+  "last_order_date": "text",
+  "purchase_frequency": "number",
+  "price_sensitivity": "text",
+  "dropoff_reason": "text",
+  "preferred_language": "single_select",
+  "lifetime_revenue": "number",
+  "recovery_probability": "number",
+  "recovery_score": "number",
+  "preferred_contact_time": "text",
+  "next_reorder_at": "text",
+  "restock_consent": "boolean",
+  "reorder_consent": "boolean",
+  "pending_offer": "text"
 }
