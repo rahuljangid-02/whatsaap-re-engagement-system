@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict')
+const {build}=require('./engine')
+let now=Date.parse('2026-12-19T05:00:00Z')
+const app=build(':memory:',process.env.MATRIX_FIXTURES || __dirname+'/../data',{STAGED_SALES:'true',MODE:'demo'},()=>{throw Error('external')},()=>now)
+const phone='+12025550130'
+async function send(text,details) {
+  now+=1000
+  const r=await app.event({phone,text,details,timestamp:new Date(now).toISOString(),event_id:String(now)})
+  console.log(text,r.phase,r.missing,r.message?.slice(0,34))
+  return r
+}
+async function test(){
+  const before=app.stock('P001')
+  assert.equal((await send('Cement quote')).missing[0],'quantity')
+  assert.equal((await send('100 bags')).missing[0],'billing_type')
+  assert.equal((await send('business')).missing[0],'fulfilment')
+  assert.equal((await send('delivery')).missing[0],'business_name')
+  assert.equal((await send('Company: ABC Traders, City: Jaipur, Address: 42 Industrial Area')).missing[0],'pincode')
+  assert.equal((await send('302001')).phase,'REVIEW_PENDING')
+  assert.equal((await send('Confirm Order')).order_id,undefined)
+  assert.equal((await send('120 bags')).phase,'REVIEW_PENDING')
+  const q=await send('1')
+  assert.equal(q.amount,42000)
+  assert.match(q.message,/ABC Traders/)
+  assert.equal((await send('quote')).quotation_id,q.quotation_id)
+  assert.equal(app.stock('P001'),before)
+  assert.ok((await send('Confirm Order')).order_id)
+  await send('Confirm Order')
+  assert.equal(app.stock('P001'),before-120)
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "scope": "Proposed single-item workflow. Evaluate gates in order for the requested action. Stop at the first unmet gate. Do not force quote collection for price enquiries.",
+  "sources": {
+    "trusted": [
+      "sender_id",
+      "whatsapp_number",
+      "event_id",
+      "enquiry_id"
+    ],
+    "profile": [
+      "business_name",
+      "contact_name",
+      "city",
+      "preferred_language",
+      "whatsapp_consent"
+    ],
+    "enquiry": [
+      "product",
+      "quantity",
+      "billing_type",
+      "fulfilment",
+      "destination_city",
+      "delivery_address",
+      "pincode",
+      "gst_requested",
+      "gstin",
+      "alternate_number",
+      "notes"
+    ],
+    "backend": [
+      "stock_verified",
+      "unit",
+      "unit_price",
+      "subtotal",
+      "review_version",
+      "approved_version",
+      "quote_id",
+      "valid_until",
+      "saved",
+      "sent",
+      "approved_order",
+      "order_id"
+    ]
+  },
+  "updatePolicy": [
+    "Verify sender and deduplicate event before reading or writing. Never ask the buyer for internal identifiers.",
+    "Read the sender profile and current enquiry on every turn. Merge all explicit details, even answers to later questions. Current corrections override older values. Never overwrite known values with blanks.",
+    "Keep one-off destinations and alternate numbers on the enquiry. Never replace verified sender identity. Persist profile changes as a patch and verify by reading back. Retry failed sync without losing the local draft.",
+    "On product change clear stale quantity unless a new quantity was supplied. On any quote change invalidate approval and recalculate. Preserve prior issued versions.",
+    "Ask only the first missing buyer field. Pause on missing backend evidence. Handle stop, handover, cancellation and pause before continuing."
+  ],
+  "stages": [
+    {
+      "status": "NEW_LEAD",
+      "required": [
+        "sender_id",
+        "event_id",
+        "enquiry_id"
+      ],
+      "failure": "HUMAN_REVIEW"
+    },
+    {
+      "status": "COLLECTING_ITEM",
+      "required": [
+        "product",
+        "quantity"
+      ],
+      "optional": [
+        "notes"
+      ]
+    },
+    {
+      "status": "ESTIMATE",
+      "required": [
+        "stock_verified",
+        "unit",
+        "unit_price",
+        "subtotal"
+      ],
+      "checks": [
+        "unique catalogue match",
+        "whole quantity within minimum and stock",
+        "positive verified rate"
+      ],
+      "exit": "Stop here for a rate enquiry."
+    },
+    {
+      "status": "QUOTE_DETAILS",
+      "required": [
+        "whatsapp_number",
+        "billing_type",
+        "fulfilment"
+      ],
+      "optional": [
+        "alternate_number",
+        "notes",
+        "gst_requested"
+      ],
+      "conditional": [
+        {
+          "when": {
+            "billing_type": "business"
+          },
+          "required": [
+            "business_name"
+          ],
+          "optional": [
+            "contact_name"
+          ]
+        },
+        {
+          "when": {
+            "billing_type": "individual"
+          },
+          "required": [
+            "contact_name"
+          ],
+          "optional": [
+            "business_name"
+          ]
+        },
+        {
+          "when": {
+            "fulfilment": "delivery"
+          },
+          "required": [
+            "destination_city",
+            "delivery_address",
+            "pincode"
+          ]
+        },
+        {
+          "when": {
+            "gst_requested": true
+          },
+          "required": [
+            "gstin"
+          ]
+        }
+      ],
+      "checks": [
+        "verified sender number or manual verification",
+        "pickup or delivery",
+        "six digit Indian PIN for delivery",
+        "validate GSTIN format if provided"
+      ]
+    },
+    {
+      "status": "REVIEW_PENDING",
+      "required": [
+        "review_version",
+        "approved_version"
+      ],
+      "checks": [
+        "explicit approval of the current rendered review",
+        "recheck price and stock before saving"
+      ]
+    },
+    {
+      "status": "QUOTE_SAVED",
+      "required": [
+        "quote_id",
+        "valid_until",
+        "saved"
+      ],
+      "checks": [
+        "persist once per enquiry and approved version",
+        "read back saved quote"
+      ]
+    },
+    {
+      "status": "QUOTATION_SENT",
+      "required": [
+        "sent"
+      ],
+      "checks": [
+        "record outbound provider acknowledgement against quote ID",
+        "track delivery separately"
+      ]
+    },
+    {
+      "status": "ORDER_PENDING",
+      "required": [
+        "approved_order"
+      ],
+      "checks": [
+        "separate confirmation referencing current unexpired quote",
+        "operator verification for observed conversations"
+      ]
+    },
+    {
+      "status": "ORDER_CONFIRMED",
+      "required": [
+        "order_id"
+      ],
+      "checks": [
+        "atomic stock check and deduction once",
+        "close reminders"
+      ]
+    }
+  ],
+  "branches": {
+    "NEGOTIATING": "Apply pricing policy. Any counteroffer requires a fresh review.",
+    "APPROVAL_PENDING": "Wait for a manager decision. Never infer approval.",
+    "EXPIRED": "Refresh stock and price, then review again.",
+    "HUMAN_REVIEW": "Pause automation until released by staff.",
+    "CANCELLED": "Close enquiry and cancel timers."
+  },
+  "followup": {
+    "separateFromSalesStage": true,
+    "states": [
+      "NO_PERMISSION",
+      "SCHEDULED",
+      "PAUSED",
+      "SENT",
+      "RESPONDED",
+      "EXHAUSTED",
+      "OPT_OUT",
+      "CLOSED"
+    ],
+    "eligibleStages": [
+      "COLLECTING_ITEM",
+      "QUOTE_DETAILS",
+      "REVIEW_PENDING",
+      "QUOTATION_SENT",
+      "NEGOTIATING"
+    ],
+    "requires": [
+      "explicit permission",
+      "one sender",
+      "latest agent question unanswered",
+      "within contact hours",
+      "open enquiry",
+      "no staff takeover or pending approval"
+    ],
+    "maxAttempts": 2,
+    "onReply": "Cancel previous timer. Re-evaluate after answering. Never treat quote approval as reminder permission.",
+    "onStop": "Persist opt-out immediately. Cancel pending reminders and verify provider suppression."
+  },
+  "questions": {
+    "product": "Which material do you need?",
+    "quantity": "How many {{unit}} of {{product}} do you need?",
+    "billing_type": "Should I make this quotation out to a business or an individual?",
+    "business_name": "What business name should appear on the quotation?",
+    "contact_name": "What name should appear on the quotation?",
+    "fulfilment": "Will you collect the goods or do you need delivery?",
+    "destination_city": "Which city should we deliver to?",
+    "delivery_address": "What is the delivery address in {{destination_city}}?",
+    "pincode": "What is the six-digit delivery PIN code?",
+    "gstin": "What GSTIN should we use for GST billing?",
+    "whatsapp_consent": "May I send up to two WhatsApp reminders about this enquiry? Yes or no is fine."
+  },
+  "templates": {
+    "estimate": "{{product}} | {{quantity}} {{unit}} x {{rate}} = {{subtotal}} before taxes and delivery. Would you like a written quotation?",
+    "summary": "Bill to: {{billing_name}}\nWhatsApp: {{masked_number}}\nFulfilment: {{fulfilment_summary}}\n{{product}} | {{quantity}} {{unit}} x {{rate}}\nSubtotal: {{subtotal}}\nTaxes and delivery excluded. Stock is not reserved.",
+    "review": "Matrix co. | Review your details\n{{summary}}\nReply 1 to create the quotation, 2 to edit or 3 to cancel.",
+    "quotation": "Matrix co. | Quotation {{quote_id}}\nIssued: {{issued_ist}}\n{{summary}}\nValid until: {{expiry_ist}}\nReply Order to request an order, Edit to revise or Cancel to close.",
+    "permission": "{{whatsapp_consent_question}}",
+    "followup_first": "Are you still interested in {{product}}? {{next_question}}\nReply STOP to opt out.\nMatrix follow-up",
+    "followup_last": "Would you like a reminder later or should I close this enquiry? Reply 6 for later or 7 to close.\nMatrix follow-up",
+    "order_pending": "We received your order request for {{quote_id}}. Our team will verify it before confirming.",
+    "confirmed": "Thank you, {{billing_name}}. Order {{order_id}} is confirmed for {{quantity}} {{unit}} of {{product}}.",
+    "closed": "I have closed this enquiry. Thank you for contacting Matrix co.",
+    "opt_out": "I have recorded your request to stop reminders.",
+    "manual": "Our team needs to check this before we can proceed. No order has been confirmed.",
+    "edit": "What should I change? Send the corrected value with its field name, e.g. City: Jaipur.",
+    "order_request": "Ready to place order {{quote_id}}? Reply Confirm Order or Edit.",
+    "review_question": "Ready to create your quotation? Reply Create quote or Edit."
+  }
+}

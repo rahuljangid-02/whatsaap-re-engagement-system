@@ -205,6 +205,18 @@ function build(path, dir, env, call, clock = Date.now) {
     if (sync && now - at > 300000 && !['STOP', 'DECLINE'].includes(parse(text, products).intent))
       return { ignored: true }
     const x = interpret(text, products, s, observed ? body.context : s?.count ? 'actions' : null)
+    const staged = env.STAGED_SALES === 'true' && !observed
+    if (staged) {
+      const qty = text.match(/(?:^|\s)(\d+)\s*(?:bags?|kg|boxes|litres?|pieces?|tons?|blocks?)\b/i)
+      if (qty && !['STOP','DECLINE','HUMAN','LATER'].includes(x.intent)) {
+        x.qty=Number(qty[1])
+        x.intent='ENQUIRY'
+      } else if (s?.phase==='REVIEW_PENDING' && /^[123]$/.test(text)) {
+        x.intent=text==='3'?'DECLINE':'REVIEW'
+        x.qty=0
+      } else if (s?.phase && !/^\d+$/.test(text) && !x.product && x.intent!=='CHANGE') x.qty=0
+      else if (s?.missing?.[0]!=='quantity' && s?.phase && /^\d+$/.test(text)) x.qty=0
+    }
     if (observed && x.intent === 'GREETING' && !s) return { ignored: true }
     if (
       observed &&
@@ -308,6 +320,7 @@ function build(path, dir, env, call, clock = Date.now) {
         id: uuid(),
         phone,
         stage: 'NEW_LEAD',
+        details: staged ? {business_name:old?.details?.business_name,contact_name:old?.details?.contact_name} : undefined,
         lang: old?.lang ?? 0,
         consent: old?.consent || false,
         qty: 0,
@@ -337,6 +350,7 @@ function build(path, dir, env, call, clock = Date.now) {
             ['PRICE_HIGH', 'DISCOUNT', 'LOWER', 'DELIVERY', 'PENDING'].includes(x.intent))) &&
         x.qty !== s.qty
       ) {
+        s.reviewRate = null
         s.qty = x.qty
         s.quote = null
         s.offer = null
@@ -417,7 +431,9 @@ function build(path, dir, env, call, clock = Date.now) {
         },
       }
       const previous = s.quote?.id
-      s.reply = respond(s, x, p, stock(s.pid || ''), now, ops)
+      s.reply = staged
+        ? require('./journey').processTurn(s,x,p,stock(s.pid || ''),now,ops,body,profile)
+        : respond(s, x, p, stock(s.pid || ''), now, ops)
       if (s.reason === 'STOCK' && !s.restock)
         s.reply +=
           ' ' +
@@ -444,6 +460,7 @@ function build(path, dir, env, call, clock = Date.now) {
       schedule(s)
       save(s)
       const reply = {
+        phase: s.phase, missing:s.missing,
         message: s.reply,
         enquiry_id: s.id,
         quotation_id: s.observed ? undefined : s.quote?.id,
