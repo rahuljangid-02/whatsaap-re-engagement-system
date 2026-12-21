@@ -33,6 +33,11 @@ async function refresh() {
   try {
     data = await api('stats')
     const d = data
+    $('sim').hidden=!d.simulator
+    const selected=$('documents').value
+    $('documents').replaceChildren(...(d.documents||[]).map(q=>new Option(q.id,q.id)))
+    if(d.documents?.some(q=>q.id===selected)) $('documents').value=selected
+    $('printQuote').disabled=!d.documents?.length
     $('login').hidden = true
     $('board').hidden = false
     $('key').value = ''
@@ -364,4 +369,22 @@ $('stockForm').onsubmit = async (e) => {
   } catch (err) {
     $('stockResult').textContent = 'Check the receipt reference and quantity.'
   }
+}
+
+$('try').onsubmit=async e=>{
+  e.preventDefault()
+  try {
+    const r=await api('simulate',{text:$('turn').value})
+    $('progress').textContent=[r.phase||r.stage,r.missing?.join(', '),r.next].filter(Boolean).join(' · ')
+    $('answer').textContent=r.message || r.status
+    $('turn').value=''
+    await refresh()
+  } catch(err){$('answer').textContent=err.message}
+}
+$('printQuote').onclick=async ()=>{
+  try{
+    const {document}=await api('document',{id:$('documents').value})
+    $('paper').textContent=document
+    window.print()
+  }catch(err){$('printError').textContent=err.message}
 }

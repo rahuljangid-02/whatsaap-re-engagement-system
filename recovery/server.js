@@ -69,7 +69,7 @@ http
       const bridge = env.BRIDGE_KEY && req.headers['x-matrix'] === env.BRIDGE_KEY
       if (
         !(
-          (local && ['inspect', 'decision', 'stats', 'probe'].includes(path)) ||
+          (local && ['inspect', 'decision', 'stats', 'probe', 'document', 'simulate'].includes(path)) ||
           (bridge && ['claim/kipps', 'claim/ai', 'event', 'tick', 'decision'].includes(path))
         )
       )
@@ -260,6 +260,10 @@ http
       if (path === 'probe') return send({}, 403)
       if (!fs.existsSync('/app/engine.js')) return send({ ready: false }, 503)
       const app = getEngine()
+      if(path==='simulate'){
+        if(env.MODE!=='demo'||env.SYNC_CMS!=='false'||env.LIVE_SEND!=='false'||env.USE_AI!=='false'||env.COMPOSE_PROJECT_NAME!=='matrix-next') return send({},403)
+        return send(await app.event({phone:'+12025550130',text:body.text,event_id:crypto.randomUUID(),timestamp:new Date().toISOString()}))
+      }
       send(await app[path](body))
     } catch (e) {
       console.error(e.code || e.name)

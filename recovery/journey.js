@@ -26,6 +26,10 @@ function collect(s,text,details={},profile={}) {
     input[labels[m[1].toLowerCase()]]=m[2].trim()
   if (s.missing?.length && !Object.keys(input).length && !/[:=]|^(yes|no|confirm order|edit|quote|quotation|skip|order|approve|pickup|delivery|business|individual)$/i.test(text))
     input[s.missing[0]]=text
+  if (/कंपनी/.test(text)) d.billing_type='business'
+  if (/व्यक्तिगत/.test(text)) d.billing_type='individual'
+  if (/पिकअप/.test(text)) d.fulfilment='pickup'
+  if (/डिलीवरी/.test(text)) d.fulfilment='delivery'
   if (/\b(business|company)\b/i.test(text)) d.billing_type='business'
   if (/\bindividual\b/i.test(text)) d.billing_type='individual'
   if (/\b(delivery|pickup)\b/i.test(text)) d.fulfilment=text.match(/\b(delivery|pickup)\b/i)[0].toLowerCase()
@@ -63,7 +67,8 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
     s.phase=undefined
     s.missing=[]
     s.question=null
-    return normal()
+    const reply=normal()
+    return x.intent==='STOP'?copy(s,'opt_out'):x.intent==='DECLINE'?copy(s,'closed'):reply
   }
 
   if (/^(reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text)) {
@@ -76,7 +81,7 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
     s.missing=keys
     s.review=null
     s.reason='INCOMPLETE'
-    s.question=copy(s,keys[0],{...d,unit:s.unit==='Kg'?'kg':s.unit==='Box'?'boxes':s.unit?.toLowerCase()+'s',product:s.product})
+    s.question=copy(s,keys[0]==='product' && x.intent==='GREETING'?'welcome':keys[0],{...d,unit:s.unit==='Kg'?'kg':s.unit==='Box'?'boxes':s.unit?.toLowerCase()+'s',product:s.product})
     return s.question
   }
   s.wantQuote ||= /\b(quote|quotation|written price)\b|कोटेशन/i.test(text) || x.intent==='QUOTE_REQUEST'

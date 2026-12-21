@@ -815,6 +815,8 @@ function build(path, dir, env, call, clock = Date.now) {
     return {
       ...a,
       ...o,
+      simulator: env.COMPOSE_PROJECT_NAME==='matrix-next' && !sync && !live && env.MODE==='demo',
+      documents: all("SELECT id FROM quotes WHERE json_extract(details, '$.document') IS NOT NULL ORDER BY rowid DESC LIMIT 25"),
       ...growth.insights(states, current, all, clock()),
       scope: everyone ? 'all' : 'test',
       retailers: current.length,
@@ -974,6 +976,12 @@ function build(path, dir, env, call, clock = Date.now) {
       : null
   const sweep = serial(tick)
   return {
+    document: ({id}) => {
+      const row=one('SELECT details FROM quotes WHERE id=?',id)
+      const document=row && JSON.parse(row.details).document
+      if(!document) throw Error('quote')
+      return {document}
+    },
     refresh: () => inbox?.refresh(),
     event: serial(ingest),
     stats,
