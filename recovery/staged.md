@@ -27,3 +27,8 @@ The provider's successful outbound reply must include the quote reference. An ab
 Choose one reminder owner. With n8n, disable the native timer, verify approved template mappings, configure quiet hours and test permission. Keep delivery off until the test contact, CMS, template status and callback behavior are verified. With Kipps, leave LIVE_SEND=false and use kipps-quiet.txt. Verify provider-side cancellation separately. Do not enable broad scope for the direct staged path.
 
 For rollback, stop only the matrix-next Compose project. Back up its database before changing modes. STAGED_SALES=false selects the legacy direct handler. Use separate storage for legacy and staged sessions.
+
+## Local n8n integration check
+With the isolated Compose project running, use `node recovery/import-preview.js` on initial setup. This imports local-only credentials and replaces the three matching Matrix workflows in the preview instance. It publishes inbound and decision webhooks. Keep the scheduler inactive because the preview server already runs the timer. Wait until the import exits and /healthz/readiness returns ok.
+
+Run `node recovery/webhook-test.js` to exercise the loopback webhook using synthetic contact +12025550139. This saves one quotation and closes the synthetic enquiry. The preview secret stays in the ignored .env. Never expose the editor or preview webhook to the internet. Production requires separate provider credentials and a verified sender.
