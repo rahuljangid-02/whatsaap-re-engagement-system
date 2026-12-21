@@ -208,9 +208,10 @@ function build(path, dir, env, call, clock = Date.now) {
       return { ignored: true }
     const x = interpret(text, products, s, observed ? body.context : s?.count ? 'actions' : null)
     const staged = env.STAGED_SALES === 'true' && !observed && !s?.observed
-    if (staged && s?.phase==='QUOTE_SAVED' && s.quote && sync && !verified) {
+    if (staged && s?.phase==='QUOTE_SAVED' && s.quote && sync && !['STOP','DECLINE'].includes(x.intent)) {
       const history=await cms.history(phone)
-      const prev=history.at(-2)
+      const index=history.findIndex(m=>m.id===body.event_id)
+      const prev=index>0?history[index-1]:null
       if(prev?.id===s.inboundId && prev.replyText?.includes(s.quote.id) && !prev.manual && !prev.failed &&
           ['sent','delivered','read'].includes(String(prev.delivery).toLowerCase())) {
         s.sentQuote=s.quote.id
@@ -218,6 +219,7 @@ function build(path, dir, env, call, clock = Date.now) {
       }
     }
     if (staged) {
+      x.afterReminder=!!s?.count
       const qty = text.match(/(?:^|\s)(\d+)\s*(?:bags?|kg|boxes|litres?|pieces?|tons?|blocks?)\b/i)
       if (s?.phase && /^(edit|change quantity)$/i.test(text)) x.qty=0
       if (qty && !['STOP','DECLINE','HUMAN','LATER'].includes(x.intent)) {
@@ -457,6 +459,7 @@ function build(path, dir, env, call, clock = Date.now) {
           s.reply+='\n\n'+require('./journey').copy(s,'whatsapp_consent')
           s.permissionAsked=true
         }
+        if(s.phase==='ORDER_PENDING') s.reason=null
         if(!s.consent && s.status==='FOLLOWUP_SCHEDULED') s.status='NOT_REQUIRED'
       }
       if (s.reason === 'STOCK' && !s.restock)

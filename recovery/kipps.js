@@ -202,9 +202,8 @@ function connect(call, env) {
         missing.push(name)
         continue
       }
-      // The native sender-scoped agent owns these fields. Never replay a stale local
-      // value or copy a person's name into the business_name field.
-      if (['business_name', 'city'].includes(name) && !(name==='business_name' && s.details?.business_name && !current.business_name)) continue
+      // Only apply explicit business corrections. Never copy a personal name to business_name.
+      if (['business_name', 'city'].includes(name) && !(name==='business_name' && s.details?.business_name && (!current.business_name || s.message?.toLowerCase().includes(s.details.business_name.toLowerCase())))) continue
       if (
         ['restock_consent', 'reorder_consent'].includes(name) &&
         String(c.custom_fields?.[name]) === 'false' &&
