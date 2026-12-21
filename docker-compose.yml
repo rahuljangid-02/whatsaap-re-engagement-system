@@ -3,7 +3,7 @@ services:
     image: docker.n8n.io/n8nio/n8n:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:5678:5678"
+      - "127.0.0.1:${EDITOR_PORT:-5678}:5678"
     environment:
       N8N_HOST: localhost
       N8N_PORT: 5678
@@ -22,8 +22,8 @@ services:
     restart: unless-stopped
     env_file: .env
     ports:
-      - "127.0.0.1:5680:5680"
-      - "127.0.0.1:5681:5681"
+      - "127.0.0.1:${DASH_PORT:-5680}:5680"
+      - "127.0.0.1:${GATE_PORT:-5681}:5681"
     volumes:
       - ./recovery:/app:ro
       - ./sales:/sales:ro
