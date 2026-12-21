@@ -249,7 +249,7 @@
     "delivery_address": "What is the delivery address in {{destination_city}}?",
     "pincode": "What is the six-digit delivery PIN code?",
     "gstin": "What GSTIN should we use for GST billing?",
-    "whatsapp_consent": "May I send up to two WhatsApp reminders about this enquiry? Yes or no is fine."
+    "whatsapp_consent": "May I send up to two WhatsApp reminders about this enquiry? Reply Reminders yes to allow them or No reminders to opt out."
   },
   "templates": {
     "estimate": "{{product}} | {{quantity}} {{unit}} x {{rate}} = {{subtotal}} before taxes and delivery. Would you like a written quotation?",

@@ -65,6 +65,11 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
     s.question=null
     return normal()
   }
+
+  if (/^(reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text)) {
+    if (body.consent!==false && profile?.custom_fields?.whatsapp_consent!==false) s.consent=true
+    return (s.consent?'Reminders enabled. ':'Permission needs verification. ')+(s.question || '')
+  }
   const d=collect(s,text,body.details,profile)
   const ask=(stage,keys)=>{
     s.phase=stage

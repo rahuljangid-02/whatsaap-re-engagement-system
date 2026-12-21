@@ -158,7 +158,8 @@ async function refresh() {
           'p',
           [
             s.language,
-            label(s.stage),
+            label(s.phase || s.stage),
+              s.missing?.length ? 'Needs '+s.missing.map(label).join(', ') : '',
             label(s.reason),
             s.permission ? 'Reminders allowed' : 'Reminders paused',
             s.amount ? money(s.amount) + ' at risk' : '',

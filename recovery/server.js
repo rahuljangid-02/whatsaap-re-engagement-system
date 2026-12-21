@@ -294,7 +294,7 @@ http
       const upstream = await fetch('http://n8n:5678/webhook/matrix-inbound', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'X-Kipps-Secret': req.headers['x-kipps-secret'] },
-        body: JSON.stringify({ text: body.text }),
+        body: JSON.stringify({ text: body.text, phone:body.phone, event_id:body.event_id, timestamp:body.timestamp, details:body.details }),
         signal: AbortSignal.timeout(45000),
       })
       res.writeHead(upstream.status, { 'content-type': 'application/json' })

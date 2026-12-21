@@ -196,7 +196,7 @@ function insights(states, current, all, now) {
     queue.push({
       id: s.id,
       ending: s.phone.slice(-4),
-      stage: s.stage,
+      stage: s.stage, phase:s.phase, missing:s.missing,
       product: s.product,
       qty: s.qty,
       reason: s.reason,

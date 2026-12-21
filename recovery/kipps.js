@@ -28,7 +28,11 @@ function retailerProfile(contact) {
 function fields(s) {
   return {
     ...require('./growth').contactFields(s),
-    business_name: s.name,
+    ...(s.details ? {journey_phase:s.phase || s.stage,missing_fields:(s.missing||[]).join(', '),
+      ...(s.details.contact_name?{contact_name:s.details.contact_name}:{}),
+      ...(s.details.billing_type?{billing_type:s.details.billing_type}:{}),
+      ...(s.details.fulfilment?{fulfilment:s.details.fulfilment}:{})} : {}),
+    business_name: s.details?.business_name || s.name,
     city: s.city,
     product_required: s.product || '',
     required_quantity: s.qty,
@@ -95,6 +99,7 @@ function connect(call, env) {
         at,
         name: c.profile_name,
         outbound: after.length,
+        replyText: after.at(-1)?.content,
         lastReply: timestamp(after.at(-1)?.created_at),
         delivery: after.at(-1)?.delivery_status || null,
         failed: !!after.at(-1)?.error_message || String(after.at(-1)?.delivery_status).toLowerCase() === 'failed',
@@ -198,7 +203,7 @@ function connect(call, env) {
       }
       // The native sender-scoped agent owns these fields. Never replay a stale local
       // value or copy a person's name into the business_name field.
-      if (['business_name', 'city'].includes(name)) continue
+      if (['business_name', 'city'].includes(name) && !(name==='business_name' && s.details?.business_name && !current.business_name)) continue
       if (
         ['restock_consent', 'reorder_consent'].includes(name) &&
         String(c.custom_fields?.[name]) === 'false' &&

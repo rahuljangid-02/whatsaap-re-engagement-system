@@ -40,5 +40,10 @@
   "next_reorder_at": "text",
   "restock_consent": "boolean",
   "reorder_consent": "boolean",
-  "pending_offer": "text"
+  "pending_offer": "text",
+  "journey_phase": "text",
+  "missing_fields": "text",
+  "contact_name": "text",
+  "billing_type": "text",
+  "fulfilment": "text"
 }

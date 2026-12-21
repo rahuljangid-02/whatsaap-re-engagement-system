@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 const {build}=require('./engine')
 let now=Date.parse('2026-12-19T05:00:00Z')
-const app=build(':memory:',process.env.MATRIX_FIXTURES || __dirname+'/../data',{STAGED_SALES:'true',MODE:'demo'},()=>{throw Error('external')},()=>now)
+const app=build(':memory:',process.env.MATRIX_FIXTURES || __dirname+'/../data',{STAGED_SALES:'true',MODE:'demo',QUIET_START:20,QUIET_END:9},()=>{throw Error('external')},()=>now)
 const phone='+12025550130'
 async function send(text,details) {
   now+=1000
@@ -23,6 +23,10 @@ async function test(){
   assert.equal(q.amount,42000)
   assert.match(q.message,/ABC Traders/)
   assert.equal((await send('quote')).quotation_id,q.quotation_id)
+  assert.equal(q.next,null)
+  assert.ok((await send('Reminders yes')).next)
+  now+=121000
+  assert.match(JSON.stringify(await app.tick()),/Matrix follow-up/)
   assert.equal(app.stock('P001'),before)
   assert.ok((await send('Confirm Order')).order_id)
   await send('Confirm Order')

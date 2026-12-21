@@ -365,6 +365,7 @@ function draft(s) {
   const row = copy[s.reason]
   let question = row[s.lang]
   if (s.reason === 'INCOMPLETE' && s.product) question = copy.PRICE[s.lang]
+  if (s.phase && s.question && !s.count && ['INCOMPLETE','QUOTE','PENDING','PRICE'].includes(s.reason)) question=s.question
   if (s.count)
     question = [
       'Continue, request a callback or close this enquiry?',
@@ -380,7 +381,7 @@ function draft(s) {
     .filter(Boolean)
     .join(' · ')
   return {
-    message: [context, question, menu(s)].filter(Boolean).join('\n'),
+    message: s.phase && s.product && ['INCOMPLETE','QUOTE','PENDING','PRICE'].includes(s.reason) ? require('./journey').copy(s,s.count?'followup_last':'followup_first',{product:s.product,next_question:question}) : [context, question, menu(s)].filter(Boolean).join('\n'),
     strategy: s.count ? 'RESUME_ENQUIRY' : row[3],
   }
 }

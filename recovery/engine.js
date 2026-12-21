@@ -93,6 +93,7 @@ function build(path, dir, env, call, clock = Date.now) {
   }
   const schedule = (s) => {
     s.due = null
+    if (s.phase && sync && !s.replyAt && !s.count) return
     if (!s.consent || terminal(s) || s.approval || s.manual || !s.reason || s.count >= 2) return
     if (
       (s.reason === 'STOCK' && (!s.restock || !s.inStockAt)) ||
@@ -364,7 +365,7 @@ function build(path, dir, env, call, clock = Date.now) {
         (sync || live) &&
         env.TEST_PHONE &&
         phone === normalize(env.TEST_PHONE) &&
-        env.TEST_CONSENT === 'true' &&
+        !staged && env.TEST_CONSENT === 'true' &&
         old?.consent !== false &&
         body.consent !== false
       )
@@ -434,6 +435,15 @@ function build(path, dir, env, call, clock = Date.now) {
       s.reply = staged
         ? require('./journey').processTurn(s,x,p,stock(s.pid || ''),now,ops,body,profile)
         : respond(s, x, p, stock(s.pid || ''), now, ops)
+
+      if (staged && s.phase && !s.manual && !s.approval && !terminal(s)) {
+        if (body.consent===false || fields.whatsapp_consent===false) s.permissionAsked=true
+        if (!s.consent && !s.permissionAsked && ['ESTIMATE','QUOTE_SAVED'].includes(s.phase)) {
+          s.reply+='\n\n'+require('./journey').copy(s,'whatsapp_consent')
+          s.permissionAsked=true
+        }
+        if(!s.consent && s.status==='FOLLOWUP_SCHEDULED') s.status='NOT_REQUIRED'
+      }
       if (s.reason === 'STOCK' && !s.restock)
         s.reply +=
           ' ' +
@@ -532,7 +542,11 @@ function build(path, dir, env, call, clock = Date.now) {
                   : 'One agent reply observed'
         if (s && lastSeen.id === s.inboundId && lastSeen.at === s.inbound && lastSeen.lastReply > s.inbound &&
             !s.count && lastSeen.lastReply !== s.replyAt && !terminal(s)) {
-          s.replyAt = lastSeen.lastReply
+          if (s.phase==='QUOTE_SAVED' && !lastSeen.failed && !lastSeen.manual &&
+              lastSeen.replyText?.includes(s.quote.id) && ['sent','delivered','read'].includes(String(lastSeen.delivery).toLowerCase())) {
+            s.phase=s.stage='QUOTATION_SENT'
+          }
+          s.replyAt = lastSeen.failed || lastSeen.manual ? null : lastSeen.lastReply
           schedule(s)
           save(s)
         }
