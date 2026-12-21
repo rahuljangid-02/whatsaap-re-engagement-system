@@ -1,5 +1,9 @@
 # WhatsApp Re-engagement System
 
+**Start here for staged sales.** See the [isolated dashboard and deployment guide](recovery/staged.md), [stage and template configuration](recovery/sales-journey.json) and [staged agent instructions](sales/staged-agent.txt). The legacy standalone sales tool below does not enforce the staged workflow.
+
+## Legacy integration
+
 [Current architecture and live blockers](recovery/submission.md) · [Isolated demo and recording script](recovery/demo-script.md). Run `node recovery/isolated.js` for synthetic evidence. Live delivery remains unverified.
 
 Matrix co. helps wholesale building-material suppliers resume unfinished retailer enquiries through Kipps WhatsApp, Kipps Contacts and n8n. It tracks quotes, bounded price negotiation, human approval, inventory and recovered orders.
