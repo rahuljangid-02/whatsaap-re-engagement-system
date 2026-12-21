@@ -9,7 +9,7 @@ const phone = '+12025550130',
 const defaults = { MODE: 'demo', QUIET_END: 9, QUIET_START: 20, REORDER_OPT_IN: 'true' }
 const start = Date.parse('2026-12-19T05:00:00Z')
 const stamp = (t) => new Date(t).toISOString()
-const catalog = require('node:path').join(__dirname, '../data')
+const catalog = process.env.MATRIX_FIXTURES || require('node:path').join(__dirname, '../data')
 async function replay() {
   let now = start
   const contacts = [phone, other, staff].map((number, i) => ({

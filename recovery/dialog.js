@@ -24,12 +24,12 @@ function parse(text, products) {
     .sort((a, b) => b[0].length - a[0].length)
     .find(([k]) => t.includes(k))?.[1]
   const discount = t.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|प्रतिशत)/)
-  const quantity = t.replace(discount?.[0] || '', '').match(/(?:^|\s)(\d{1,7})(?=\s|$|bags?|kg|बोरी)/)?.[1]
+  const quantity = t.replace(discount?.[0] || '', '').match(/(?:^|\s)(\d{1,7})(?=\s|$|[?!]|[.,](?:\s|$)|bags?|kg|बोरी)/)?.[1]
   const rules = [
-    ['STOP', /\bstop\b|unsubscribe|opt out|मत भेज|message mat/],
+    ['STOP', /\bstop\b|unsubscribe|opt out|no (?:more )?(?:reminders?|follow[- ]?ups?)|(?:do not|don't) (?:remind|message|contact)|मत भेज|message mat/],
     ['DECLINE', /not interested|cancel|decline|don't want|do not confirm|नहीं चाहिए|nahi chahiye/],
     ['HUMAN', /human|wholesaler|manager|मालिक/],
-    ['LATER', /later|tomorrow|callback|call me|baad|कल|बाद/],
+    ['LATER', /later|tomorrow|callback|call me|remind me (?:at|in|after|on)\b|baad|कल|बाद/],
     ['CONFIRM', /^(?:confirm order|i confirm (?:my |the )?order|ऑर्डर पक्का|order confirm karo)[.!]?$/],
     ['ACCEPT', /^(accept|accept offer|deal|agreed|manzoor|मंजूर|स्वीकार)[.!]?$/],
     ['CHANGE', /change quantity|modify quantity|मात्रा बदल|quantity bad/],
@@ -37,12 +37,19 @@ function parse(text, products) {
     ['PRICE_HIGH', /discuss price|negotiate|over budget|out of (?:my )?budget|budget se|भाव पर बात/],
     ['DISCOUNT', /discount|%|छूट|kam karo/],
     ['PRICE_HIGH', /too high|expensive|costly|price high|महंगा|महँगा|meh[ae]?nga|mahanga/],
+    ['QUOTE_REQUEST', /\b(?:quote|quotation|written price)\b|कोटेशन/],
+    ['INFO', /\b(?:details?|information|specifications?|minimum|tell me about)\b/],
     ['DELIVERY', /delivery|डिलीवरी/],
     ['ALTERNATIVES', /alternative|दूसरा|dusra/],
     ['PENDING', /how to order|place order|checkout|buy now/],
     ['PRICE', /rate|price|भाव|कीमत/],
   ]
   let intent = rules.find(([, r]) => r.test(t))?.[0] || (product || quantity ? 'ENQUIRY' : 'UNKNOWN')
+  if (['QUOTE_REQUEST', 'PRICE', 'ENQUIRY'].includes(intent)) {
+    const numbers = t.replace(product?.product_id.toLowerCase() || '', '').match(/\d+/g) || []
+    if (numbers.length && (numbers.length !== 1 || !Number(quantity) || /-\s*\d/.test(t)))
+      intent = 'INVALID_QUANTITY'
+  }
   return {
     intent,
     product,
@@ -106,6 +113,20 @@ function price(p, qty) {
   )
   return { base, floor, policy, allowed: qty >= policy.bulk_quantity_threshold && floor < base }
 }
+function quotationText(s) {
+  const q = s.quote
+  const expiry = new Date(q.expires).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short',
+  })
+  return [
+    'Matrix co. | ' + (s.observed ? 'Local estimate' : 'Quotation ' + q.id),
+    s.product + ' · ' + q.qty + ' ' + s.unit + ' × INR ' + q.unit / 100 + ' = INR ' + q.total / 100,
+    ['Before tax and delivery. Stock is not reserved.', 'कर और डिलीवरी अलग। स्टॉक आरक्षित नहीं है।',
+      'Tax aur delivery alag. Stock reserve nahi hai.'][s.lang],
+    'Valid until ' + expiry + ' IST',
+    ['Reply Confirm Order or Discuss Price.', 'ऑर्डर पक्का या भाव बताएं।', 'Confirm Order ya Discuss Price?'][s.lang],
+  ].join('\n')
+}
 function quote(s, p, stock, now, unit) {
   const result = sales(
     { product: p.product_id, quantity: s.qty },
@@ -115,7 +136,8 @@ function quote(s, p, stock, now, unit) {
   )
   if (!result.success) {
     s.quote = null
-    s.reason = stock < Math.max(s.qty, +p.min_order_qty) ? 'STOCK' : 'INCOMPLETE'
+    s.reason = result.status === 'UNVERIFIED' ? null :
+      stock < Math.max(s.qty, +p.min_order_qty) ? 'STOCK' : 'INCOMPLETE'
     s.stage = 'QUALIFIED'
     return result.message
   }
@@ -130,24 +152,10 @@ function quote(s, p, stock, now, unit) {
     expires: now + day,
     created: now,
   }
-  s.stage = 'QUOTATION_SENT'
+  s.stage = s.observed ? 'QUALIFIED' : 'QUOTATION_SENT'
   s.reason = 'QUOTE'
   s.offer = null
-  return (
-    p.product_name +
-    ' × ' +
-    s.qty +
-    ' · INR ' +
-    unit / 100 +
-    ' = INR ' +
-    s.quote.total / 100 +
-    ' · ' +
-    [
-      'before tax and delivery. Valid 24h. Reply Confirm Order or Discuss Price.',
-      'कर और डिलीवरी अलग। 24 घंटे मान्य। ऑर्डर पक्का या भाव बताएं।',
-      'Tax aur delivery alag. 24h valid. Confirm Order ya Discuss Price?',
-    ][s.lang]
-  )
+  return quotationText(s)
 }
 function respond(s, x, p, stock, now, ops) {
   const say = (...a) => a[s.lang],
@@ -172,6 +180,12 @@ function respond(s, x, p, stock, now, ops) {
       'Request review mein hai.',
     )
   if (i === 'HUMAN') return ops.escalate()
+  if (i === 'INVALID_QUANTITY') {
+    s.qty = 0
+    s.quote = s.offer = s.reason = null
+    s.stage = p ? 'QUALIFIED' : 'NEW_LEAD'
+    return 'Please give one whole quantity for a single product.'
+  }
   if (i === 'CHANGE' || i === 'ALTERNATIVES') {
     s.quote = null
     s.offer = null
@@ -200,6 +214,7 @@ function respond(s, x, p, stock, now, ops) {
   if (s.reason === 'CALLBACK') s.reason = s.offer ? 'DISCOUNT' : s.quote ? 'QUOTE' : 'INCOMPLETE'
   if (!p) {
     s.reason = 'INCOMPLETE'
+    if (s.qty || i === 'QUOTE_REQUEST') return say('Which material?', 'कौन सा सामान?', 'Kaunsa material?')
     return say(
       'Which material and quantity do you need?',
       'कौन सा सामान और कितनी मात्रा चाहिए?',
@@ -207,6 +222,25 @@ function respond(s, x, p, stock, now, ops) {
     )
   }
   const { policy, base, floor, allowed } = price(p, s.qty)
+  if (!Number.isSafeInteger(base) || base <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(p.unit_price) ||
+      !p.unit || !Number.isSafeInteger(+p.min_order_qty) || +p.min_order_qty < 1 || !Number.isSafeInteger(stock)) {
+    s.quote = s.offer = s.reason = null
+    s.stage = 'QUALIFIED'
+    return 'Please ask the wholesaler to verify price and stock.'
+  }
+  if (i === 'INFO' || i === 'PRICE') {
+    s.quote = s.offer = null
+    s.stage = 'QUALIFIED'
+    s.reason = i === 'INFO' ? null : 'PRICE'
+    if (s.qty && i === 'PRICE') {
+      const preview = sales({ product: p.product_id, quantity: s.qty }, [p],
+        [{ product_id: p.product_id, available_stock: stock }])
+      if (!preview.success) s.reason = null
+      return preview.message
+    }
+    return p.product_name + ' · List price INR ' + p.unit_price + '/' + p.unit +
+      ' · Minimum ' + p.min_order_qty + ' ' + p.unit + '. What quantity would you like?'
+  }
   if (!s.qty) {
     s.reason = i === 'PRICE' ? 'PRICE' : 'INCOMPLETE'
     s.stage = 'QUALIFIED'
@@ -226,6 +260,10 @@ function respond(s, x, p, stock, now, ops) {
     if (!s.quote || !['DISCOUNT', 'PRICE_HIGH', 'LOWER', 'PENDING', 'DELIVERY'].includes(i)) return estimate
   }
   if (i === 'CONFIRM' && !s.offer) return ops.order()
+  if (i === 'QUOTE_REQUEST' && !s.offer) {
+    s.reason = 'QUOTE'
+    return quotationText(s)
+  }
   if (s.offer && i === 'ACCEPT') return quote(s, p, stock, now, s.offer)
   if (i === 'PRICE_HIGH' || (i === 'LOWER' && !s.offer)) {
     if (s.offer) return ops.escalate()
@@ -321,7 +359,7 @@ const copy = {
   ],
   DELIVERY: ['Where should we deliver?', 'डिलीवरी कहाँ चाहिए?', 'Delivery kahan chahiye?', 'CLARIFY_DELIVERY'],
   CALLBACK: ['Is now a good time to continue?', 'अभी बात करें?', 'Ab baat karein?', 'SCHEDULE_CALLBACK'],
-  REPEAT: ['Do you need a refill?', 'फिर से सामान चाहिए?', 'Phir se maal chahiye?', 'REMIND'],
+  REPEAT: ['Do you need a refill?', 'फिर से सामान चाहिए?', 'Phir se maal chahiye?', 'REPLENISH'],
 }
 function draft(s) {
   const row = copy[s.reason]

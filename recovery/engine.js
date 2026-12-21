@@ -2,7 +2,7 @@ const fs = require('node:fs'),
   { DatabaseSync } = require('node:sqlite')
 const growth = require('./growth')
 const { parse, respond, price, quote, draft, interpret } = require('./dialog')
-const { normalize, connect, retailerProfile } = require('./kipps')
+const { normalize, connect, retailerProfile, timestamp } = require('./kipps')
 const uuid = () => crypto.randomUUID(),
   iso = (t) => (t ? new Date(t).toISOString() : null)
 const terminal = (s) => ['ORDER_CONFIRMED', 'LOST'].includes(s.stage)
@@ -21,8 +21,14 @@ function build(path, dir, env, call, clock = Date.now) {
     all = (sql, ...a) => db.prepare(sql).all(...a),
     one = (sql, ...a) => db.prepare(sql).get(...a)
   const products = csv(dir + '/products.csv')
-  for (const p of csv(dir + '/inventory.csv'))
+  const inventory = csv(dir + '/inventory.csv')
+  for (const rows of [products, inventory]) {
+    if (new Set(rows.map(p => p.product_id)).size !== rows.length) throw Error('ambiguous catalog')
+  }
+  for (const p of inventory) {
+    if (!/^\d+$/.test(p.available_stock) || !Number.isSafeInteger(+p.available_stock)) throw Error('inventory')
     run('INSERT OR IGNORE INTO inventory VALUES (?,?)', p.product_id, Number(p.available_stock))
+  }
   const stock = (p) => one('SELECT stock FROM inventory WHERE product=?', p)?.stock ?? 0
   const active = (phone) =>
     JSON.parse(one('SELECT state FROM journeys WHERE active=1 AND phone=?', phone)?.state || 'null')
@@ -94,12 +100,18 @@ function build(path, dir, env, call, clock = Date.now) {
       s.status === 'DELIVERY_FAILED'
     )
       return
+    const anchor = s.reason === 'STOCK' ? s.inStockAt :
+      s.observed ? s.replyAt : Math.max(s.inbound, s.quote?.created || 0, s.replyAt || 0)
+    if (!s.count && !anchor && s.reason !== 'CALLBACK') return
+    const minutes = delays[s.count ? 'SECOND' : s.reason]
+    if ((s.count || s.reason !== 'CALLBACK') && !(Number.isFinite(minutes) && minutes > 0)) return
     s.due = s.count
-      ? s.lastFollow + delays.SECOND * 60000
+      ? s.lastFollow + minutes * 60000
       : s.reason === 'CALLBACK'
         ? s.pause
-        : (s.reason === 'STOCK' ? s.inStockAt : s.inbound) + (delays[s.reason] || 120) * 60000
+        : anchor + minutes * 60000
     if (s.reason !== 'CALLBACK' && !s.count) s.due = growth.atPreferred(s.due, s.contactTime)
+    if (!Number.isFinite(s.due) || !Number.isFinite(new Date(s.due).getTime())) s.due = null
     if (s.quote && s.due >= s.quote.expires) s.due = null
     if (s.due && !s.count && s.status === 'NOT_REQUIRED') s.status = 'FOLLOWUP_SCHEDULED'
   }
@@ -160,19 +172,11 @@ function build(path, dir, env, call, clock = Date.now) {
     return ['Order confirmed', 'ऑर्डर पक्का', 'Order pakka'][s.lang] + ' ' + s.order + ' · INR ' + q.total / 100
   }
   async function ingest(body, verified = false) {
-    if (sync && !verified && !body.phone) {
-      const phone = normalize(env.TEST_PHONE),
-        last = await cms.latest(phone)
-      if (last.manual || last.text !== body.text?.trim() || Math.abs(clock() - last.at) > 300000)
-        throw Error('identity')
-      return ingest(
-        { phone, event_id: last.id, timestamp: iso(last.at), text: last.text, profileName: last.name },
-        true,
-      )
-    }
+    // Neither a sales payload nor a text match against a fixed phone identifies the caller.
+    if (sync && !verified && !body.phone) throw Error('identity')
     const phone = normalize(body.phone),
       text = body.text?.trim(),
-      at = Date.parse(body.timestamp),
+      at = timestamp(body.timestamp),
       now = clock()
     if (
       !text ||
@@ -282,12 +286,16 @@ function build(path, dir, env, call, clock = Date.now) {
     if (s?.status === 'OPT_OUT') return { status: 'OPT_OUT' }
     if (s && terminal(s) && !x.product && x.intent !== 'STOP')
       return { stage: s.stage, order_id: s.order, message: s.reply }
-    if (x.intent === 'LATER') {
-      const duration = text.match(/(\d+)\s*(minutes?|mins?|hours?|घंटे|मिनट)/i)
-      if (duration) x.callback = at + Number(duration[1]) * 60000 * (/hour|घंटे/i.test(duration[2]) ? 60 : 1)
-      else if (/tomorrow|कल/i.test(text)) x.callback = at + 86400000
-    }
+    if (x.intent === 'LATER') x.callback = growth.callback(text, at)
     const old = s
+    if (sync && !['STOP', 'DECLINE'].includes(x.intent) && s && fields.enquiry_id === s.id &&
+        !terminal(s) && (fields.order_id || ['LOST', 'ORDER_CONFIRMED'].includes(fields.sales_stage) ||
+          ['STOPPED', 'RECOVERED'].includes(fields.reengagement_status))) {
+      s.manual = true
+      s.due = null
+      save(s)
+      return { ignored: true }
+    }
     if (observed && !['STOP', 'DECLINE'].includes(x.intent)) {
       if (fields.sales_stage === 'APPROVAL_PENDING' && !s?.approval && x.intent !== 'HUMAN') x.intent = 'HUMAN'
       if ((fields.order_id || ['LOST', 'ORDER_CONFIRMED'].includes(fields.sales_stage)) && !x.product)
@@ -323,7 +331,7 @@ function build(path, dir, env, call, clock = Date.now) {
       if (
         !s.approval &&
         x.qty &&
-        (['ENQUIRY', 'PRICE'].includes(x.intent) ||
+        (['ENQUIRY', 'PRICE', 'QUOTE_REQUEST'].includes(x.intent) ||
           (fresh &&
             x.product &&
             ['PRICE_HIGH', 'DISCOUNT', 'LOWER', 'DELIVERY', 'PENDING'].includes(x.intent))) &&
@@ -348,7 +356,8 @@ function build(path, dir, env, call, clock = Date.now) {
       )
         s.consent = true
       if (sync && fields.whatsapp_consent != null) s.consent = growth.yes(fields.whatsapp_consent)
-      if (observed && !profile) s.consent = false
+      // A negative signal wins even if the stored CMS opt-in is older.
+      if (body.consent === false || (observed && !growth.yes(fields.whatsapp_consent))) s.consent = false
       if (observed) s.observed = true
       if (fresh) s.reorder = old?.reorder
       if (!observed && !sync && typeof body.reorderConsent === 'boolean') s.reorder = body.reorderConsent
@@ -362,6 +371,8 @@ function build(path, dir, env, call, clock = Date.now) {
         lang: x.lang ?? s.lang,
         episode: eid,
         inbound: at,
+        inboundId: body.event_id,
+        replyAt: null,
         activity: now,
         intent: x.intent,
         message: text,
@@ -421,8 +432,6 @@ function build(path, dir, env, call, clock = Date.now) {
           'स्टॉक सूचना की पसंद सहेजी गई।',
           'Stock preference save ho gayi.',
         ][s.lang]
-      if (s.reason === 'CALLBACK' && s.pause == null && s.contactTime && /\d\s*(am|pm)/i.test(text))
-        s.pause = growth.atPreferred(at + 60000, s.contactTime)
       if (s.intent === 'STOP') s.reorder = s.restock = false
       if (s.quote && s.quote.id !== previous)
         run('INSERT INTO quotes VALUES(?,?,?)', s.quote.id, s.id, JSON.stringify(s.quote))
@@ -437,7 +446,7 @@ function build(path, dir, env, call, clock = Date.now) {
       const reply = {
         message: s.reply,
         enquiry_id: s.id,
-        quotation_id: s.quote?.id,
+        quotation_id: s.observed ? undefined : s.quote?.id,
         amount: s.quote?.total / 100 || undefined,
         order_id: s.order,
         stage: s.stage,
@@ -457,7 +466,6 @@ function build(path, dir, env, call, clock = Date.now) {
   const templateStatus = { approved: null, checked: null }
   const polling = { checked: null, state: sync ? 'waiting' : 'off' }
   async function tick() {
-    if (inbox) void inbox.refresh()
     const now = clock(),
       out = []
     if (everyone && now >= templateCheck) {
@@ -505,6 +513,12 @@ function build(path, dir, env, call, clock = Date.now) {
                 : lastSeen.outbound > 1
                   ? 'Additional outbound messages observed'
                   : 'One agent reply observed'
+        if (s && lastSeen.id === s.inboundId && lastSeen.at === s.inbound && lastSeen.lastReply > s.inbound &&
+            !s.count && lastSeen.lastReply !== s.replyAt && !terminal(s)) {
+          s.replyAt = lastSeen.lastReply
+          schedule(s)
+          save(s)
+        }
         if (Number.isFinite(since))
           for (const last of messages.filter((m) => m.at > since)) {
             if (!last.id || !last.text) {
@@ -627,6 +641,7 @@ function build(path, dir, env, call, clock = Date.now) {
             reason: 'REPEAT',
             episode: uuid(),
             inbound: s.inbound,
+            inboundId: s.inboundId,
             activity: now,
             due: now,
             message: s.message,
@@ -665,6 +680,7 @@ function build(path, dir, env, call, clock = Date.now) {
       if (live) {
         if (
           !sync ||
+          (s.observed && s.reason === 'QUOTE') ||
           env.KIPPS_QUIET_DISABLED !== 'true' ||
           (!everyone && env.TEST_CONSENT !== 'true') ||
           !cms.configured(s, d) ||
@@ -844,6 +860,7 @@ function build(path, dir, env, call, clock = Date.now) {
         f = (await cms.lookup(s.phone))?.custom_fields
       if (
         latest.manual ||
+        latest.id !== s.inboundId ||
         latest.at !== s.inbound ||
         latest.text !== s.message ||
         f?.enquiry_id !== s.id ||
@@ -934,6 +951,8 @@ function build(path, dir, env, call, clock = Date.now) {
       if (busy) return { busy: true }
       busy = true
       try {
+        // Refresh before entering the serialized sweep. The observer uses the same queue.
+        if (inbox) await inbox.refresh()
         return await sweep()
       } finally {
         busy = false

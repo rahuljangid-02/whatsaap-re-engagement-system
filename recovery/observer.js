@@ -137,26 +137,32 @@ function observe({ env, clock, one, run, active, tx, ingest, save, record, sched
     }
     if (s?.observed && !s.order) {
       const last = msgs.findLast((m) => m.role === 'user')
+      const reply = msgs.findLast((m) => m.role === 'assistant' && m.at > s.inbound && !marker(m))
+      const failed = !!reply?.error_message || String(reply?.delivery_status).toLowerCase() === 'failed'
+      const replyAt = reply?.reply_type === 'ai' && !failed ? reply.at : null
       const block =
         manual ||
+        !!(reply && !replyAt) ||
         !!s.takeover ||
         !last ||
-        last.at > s.inbound ||
-        f.reengagement_status === 'OPT_OUT' ||
-        (['LOST', 'ORDER_CONFIRMED'].includes(f.sales_stage) &&
-          s.reason !== 'REPEAT' &&
-          s.activity < clock() - 30000)
-      const changed = s.manual !== block
-      const permission = f.whatsapp_consent == null ? s.consent : yes(f.whatsapp_consent)
-      if (changed || (s.consent !== permission && s.status !== 'OPT_OUT' && s.activity < clock() - 30000)) {
+        last.at !== s.inbound ||
+        String(last.id || last.message_id || '') !== s.inboundId ||
+        ['OPT_OUT', 'STOPPED', 'RECOVERED'].includes(f.reengagement_status) ||
+        yes(f.human_approval_required) ||
+        f.sales_stage === 'APPROVAL_PENDING' ||
+        (s.reason !== 'REPEAT' && (!!f.order_id || ['LOST', 'ORDER_CONFIRMED'].includes(f.sales_stage)))
+      const permission = yes(f.whatsapp_consent) && s.status !== 'OPT_OUT' && f.reengagement_status !== 'OPT_OUT'
+      if (s.manual !== block || s.consent !== permission || s.replyAt !== replyAt) {
+        s.replyAt = replyAt
         s.manual = block
-        s.consent = permission && s.status !== 'OPT_OUT' && f.reengagement_status !== 'OPT_OUT'
+        s.consent = permission
         schedule(s)
         save(s)
       }
     }
     polling.checked = new Date(clock()).toISOString()
     polling.state = 'connected'
+    return s
   }
 }
 module.exports = { observe, marker }

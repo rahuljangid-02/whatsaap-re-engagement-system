@@ -97,7 +97,7 @@ function connect(call, env) {
         outbound: after.length,
         lastReply: timestamp(after.at(-1)?.created_at),
         delivery: after.at(-1)?.delivery_status || null,
-        failed: !!after.at(-1)?.error_message,
+        failed: !!after.at(-1)?.error_message || String(after.at(-1)?.delivery_status).toLowerCase() === 'failed',
       }
     })
   }
@@ -132,6 +132,14 @@ function connect(call, env) {
       c = await lookup(s.phone)
     }
     if (!c) throw Error('create')
+    // Do not clear a newer staff/closure decision during the pre-send sync.
+    const current = c.custom_fields || {}
+    if (current.enquiry_id === s.id && !s.order && !s.decision && s.status !== 'OPT_OUT' &&
+        ((current.order_id && !s.order) ||
+          (['STOPPED', 'RECOVERED'].includes(current.reengagement_status) && s.status !== current.reengagement_status) ||
+          (!s.approval && (current.sales_stage === 'APPROVAL_PENDING' ||
+            [true, 'true'].includes(current.human_approval_required)))))
+      throw Error('CMS hold')
     if (
       (c.custom_fields?.reengagement_status === 'OPT_OUT' && s.status !== 'OPT_OUT') ||
       (s.consent && String(c.custom_fields?.whatsapp_consent) === 'false')
@@ -157,6 +165,7 @@ function connect(call, env) {
       names = {}
     for (const [name, value] of Object.entries(fields(s))) {
       if (value === undefined) continue
+      if (s.observed && !s.order && ['quoted_amount', 'quotation_id'].includes(name)) continue
       // In native mode the agent remains authoritative for issued quotes and live sales stages.
       if (s.observed && env.REMINDER_OWNER === 'kipps') {
         if (
@@ -238,7 +247,8 @@ function connect(call, env) {
     )
       return false
     const last = await latest(s.phone)
-    return !last.manual && last.at === s.inbound && last.text === s.message
+    return !last.manual && last.id === s.inboundId && last.at === s.inbound && last.text === s.message &&
+      !last.failed && !(last.lastReply > Math.max(s.replyAt || 0, s.lastFollow || 0, s.inbound))
   }
   async function templates() {
     const list = await call(wa + 'templates/?agent_uuid=' + encodeURIComponent(env.AGENT_ID))

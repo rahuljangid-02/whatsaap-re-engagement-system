@@ -114,6 +114,8 @@ async function main() {
   assert.ok(state().abandoned)
   pass(8, 'Inactivity')
   assert.match(attempts[0].parameters.context, /Test Retail.*100.*Cement/)
+  assert.equal(contact.custom_fields.followup_count, 1)
+  assert.equal(contact.custom_fields.sales_stage, 'FOLLOW_UP_PENDING')
   pass(9, 'First reminder')
   app.db.close()
   app = start()
@@ -138,6 +140,8 @@ async function main() {
   const revised = await say('Accept')
   assert.notEqual(revised.quotation_id, q.quotation_id)
   assert.equal(revised.amount, 33250)
+  assert.equal(contact.custom_fields.quoted_amount, 33250)
+  assert.equal(contact.custom_fields.quotation_id, revised.quotation_id)
   const order = await say('Confirm Order')
   assert.ok(order.order_id)
   pass(16, 'Confirmation')
@@ -152,6 +156,11 @@ async function main() {
   await wait(3)
   assert.equal(attempts.length, 2)
   assert.equal(contact.custom_fields.reengagement_status, 'RECOVERED')
+  assert.equal(contact.custom_fields.order_id, order.order_id)
+  assert.equal(contact.custom_fields.quotation_id, revised.quotation_id)
+  assert.equal(contact.custom_fields.recovered_revenue, 33250)
+  assert.equal(contact.custom_fields.sales_stage, 'ORDER_CONFIRMED')
+  console.log('Mock CMS readback: QUOTATION_SENT -> 2 mock reminders -> price reply -> revised quote -> ORDER_CONFIRMED / RECOVERED INR 33250')
   pass(26, 'Local recovery with mocked APIs')
   await say('100 bags cement')
   await wait(1.5)
@@ -402,6 +411,7 @@ async function main() {
   )
   assert.ok(sweep.stats().rows.every((r) => r.reason === 'Due for Kipps review'))
   pass(44, 'All agent conversations across pages, including non-test numbers')
+  assert.deepEqual(results.map(([id]) => id).sort((a, b) => a - b), Array.from({ length: 44 }, (_, i) => i + 1))
   fs.writeFileSync(
     'recovery/results.md',
     '# Isolated test run\n\nReal SQLite, CSV and sales engine. In-memory Kipps and Gemini doubles. No WhatsApp traffic.\n\n' +

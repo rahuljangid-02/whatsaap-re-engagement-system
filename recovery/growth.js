@@ -14,7 +14,7 @@ function preferences(s, text, f = {}) {
   const when = t.match(
     /(?:remind|contact|message|call|याद|संपर्क).*?\b(?:at |after )?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b/,
   )
-  if (when && +when[1] >= 1 && +when[1] <= 12)
+  if (s.intent !== 'LATER' && when && +when[1] >= 1 && +when[1] <= 12)
     s.contactTime =
       String((+when[1] % 12) + (when[3] === 'pm' ? 12 : 0)).padStart(2, '0') + ':' + (when[2] || '00')
   else if (/^([01]\d|2[0-3]):[0-5]\d$/.test(f.preferred_contact_time)) s.contactTime = f.preferred_contact_time
@@ -33,6 +33,21 @@ function preferences(s, text, f = {}) {
   if (/^restock alerts? off/.test(t)) s.restock = false
   if (s.intent === 'STOP') s.reorder = s.restock = false
   if (['DISCOUNT', 'LOWER', 'PRICE_HIGH'].includes(s.intent)) s.priceConcern = true
+}
+// One-off callbacks use the buyer's event time, never the polling time or host timezone.
+function callback(text, at) {
+  const duration = text.match(/\b(\d+)\s*(minutes?|mins?|hours?|घंटे|मिनट)/i)
+  if (duration) {
+    const delay = Number(duration[1]) * 60000 * (/hour|घंटे/i.test(duration[2]) ? 60 : 1)
+    return delay > 0 && Number.isFinite(new Date(at + delay).getTime()) ? at + delay : null
+  }
+  const tomorrow = /tomorrow|कल/i.test(text)
+  const match = text.toLowerCase().match(/\b(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b|\b([01]\d|2[0-3]):([0-5]\d)\b/)
+  if (!match) return tomorrow && !/\d/.test(text) ? at + DAY : null
+  if (match[1] && (+match[1] < 1 || +match[1] > 12)) return null
+  const hour = match[4] ?? (+match[1] % 12 + (match[3] === 'pm' ? 12 : 0))
+  const start = tomorrow ? (Math.floor((at + IST) / DAY) + 1) * DAY - IST : at + 1
+  return atPreferred(start, hour + ':' + (match[2] || match[5] || '00'))
 }
 function atPreferred(t, time) {
   if (!time || !t) return t
@@ -217,4 +232,4 @@ function insights(states, current, all, now) {
     ),
   }
 }
-module.exports = { preferences, memory, contactFields, insights, atPreferred, yes }
+module.exports = { preferences, memory, contactFields, insights, atPreferred, yes, callback }

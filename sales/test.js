@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const sales = require('./sales');
 function csv(file){
-  const [header,...rows]=fs.readFileSync(__dirname+'/../data/'+file+'.csv','utf8').trim().split(/\r?\n/);
+  const [header,...rows]=fs.readFileSync((process.env.MATRIX_FIXTURES || __dirname+'/../data')+'/'+file+'.csv','utf8').trim().split(/\r?\n/);
   return rows.map(row=>Object.fromEntries(row.replaceAll('"','').split(',').map((v,i)=>[header.split(',')[i],v])));
 }
 const catalog=csv('products'), inventory=csv('inventory');
