@@ -44,6 +44,8 @@ function getEngine() {
   const file = env.SYNC_CMS === 'true' ? '/store/connected.sqlite' : '/store/sales.sqlite'
   return (engine ??= require('./engine').build(file, '/catalog', env, call))
 }
+if(env.COMPOSE_PROJECT_NAME==='matrix-next' && env.SYNC_CMS==='false' && env.LIVE_SEND==='false')
+  setInterval(()=>getEngine().tick().catch(e=>console.error(e.name)),15000).unref()
 http
   .createServer(async (req, res) => {
     const send = (data, status = 200, type = 'application/json') => {
@@ -80,6 +82,7 @@ http
         if (raw.length > 16000) return send({}, 413)
       }
       const body = JSON.parse(raw || '{}')
+      if (local && path === 'decision' && env.COMPOSE_PROJECT_NAME==='matrix-next' && env.LIVE_SEND==='false' && env.SYNC_CMS==='false') return send(await getEngine().decision(body))
       if (local && path === 'decision') {
         const response = await fetch('http://n8n:5678/webhook/matrix-decision', {
           method: 'POST',

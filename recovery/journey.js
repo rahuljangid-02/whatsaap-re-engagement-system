@@ -24,7 +24,7 @@ function collect(s,text,details={},profile={}) {
     if(typeof v==='string' && v.trim() && text.toLowerCase().includes(v.trim().toLowerCase())) input[k]=v.trim()
   for(const m of text.matchAll(/(?:^|[,;\n])\s*(company|business|name|city|address|pin|pincode|gstin|alternate)\s*[:=]\s*([^,;\n]+)/gi))
     input[labels[m[1].toLowerCase()]]=m[2].trim()
-  if (s.missing?.length && !Object.keys(input).length && !/[:=]|^(yes|no|confirm order|edit|quote|quotation|skip|order|approve|pickup|delivery|business|individual)$/i.test(text))
+  if (s.missing?.length && !/^(?:.*\b(?:bags?|kg|boxes|quote|quotation)\b.*|[0-9]+)$/i.test(text) && !Object.keys(input).length && !/[:=]|^(yes|no|confirm order|edit|quote|quotation|skip|order|approve|pickup|delivery|business|individual)$/i.test(text))
     input[s.missing[0]]=text
   if (/कंपनी/.test(text)) d.billing_type='business'
   if (/व्यक्तिगत/.test(text)) d.billing_type='individual'
@@ -35,12 +35,14 @@ function collect(s,text,details={},profile={}) {
   if (/\b(delivery|pickup)\b/i.test(text)) d.fulfilment=text.match(/\b(delivery|pickup)\b/i)[0].toLowerCase()
   if (/\b(gst billing|gstin)\b/i.test(text)) d.gst_requested=true
   if (/^(skip gst|no gst)$/i.test(text)) {d.gst_requested=false;delete d.gstin}
+  if(!input.business_name) input.business_name=text.match(/(?:from|company is)\s+([\p{L} .&]+?(?:traders|enterprises|industries|ltd|stores|suppliers))\b/iu)?.[1]
+  if(!input.contact_name) input.contact_name=text.match(/(?:my name is|i am|i'm)\s+([\p{L}]+)/iu)?.[1]
   for(const key of names) {
-    const v = input[key] || d[key] || (key==='business_name'?fields.business_name:fields.contact_name || personal)
+    const v = input[key] || (key==='business_name'?fields.business_name:fields.contact_name) || d[key] || (key==='contact_name'?personal:'')
     if(v && /^[\p{L}][\p{L}\p{M} .&’'()0-9-]{1,79}$/u.test(v) && !/^(unknown|none|null|skip|na|retailer|test name)$/i.test(v)) d[key]=v
   }
   if(!d.billing_type && d.business_name) d.billing_type='business'
-  if(!d.billing_type && d.contact_name && !d.business_name) d.billing_type='individual'
+
   if(/^[\p{L}][\p{L}\p{M} .()-]{1,59}$/u.test(input.destination_city||'')) d.destination_city=input.destination_city
   if(/^.{5,180}$/u.test(input.delivery_address||'') && /\p{L}/u.test(input.delivery_address)) d.delivery_address=input.delivery_address
   const pin = text.match(/\b[1-9]\d{5}\b/)?.[0]
@@ -62,7 +64,7 @@ function missing(d) {
 function processTurn(s,x,p,stock,now,ops,body,profile) {
   const text=body.text.trim()
   const normal=()=>respond(s,x,p,stock,now,ops)
-  if(['STOP','DECLINE','LATER','HUMAN'].includes(x.intent) || s.approval || s.manual) {
+  if(['STOP','DECLINE','LATER','HUMAN'].includes(x.intent) || s.approval) {
     s.review=null
     s.phase=undefined
     s.missing=[]
@@ -72,14 +74,21 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
   }
 
   if (/^(reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text)) {
-    if (body.consent!==false && profile?.custom_fields?.whatsapp_consent!==false) s.consent=true
+    if (body.consent!==false && String(profile?.custom_fields?.whatsapp_consent)!=='false') s.consent=true
     return (s.consent?'Reminders enabled. ':'Permission needs verification. ')+(s.question || '')
   }
+  if (s.manual) return copy(s,'manual')
   const d=collect(s,text,body.details,profile)
+  if (/^change quantity$/i.test(text)) {
+    s.qty=0
+    s.reviewRate=s.offer=s.quote=null
+  }
+  if (/^edit$/i.test(text)) s.offer=null
   const ask=(stage,keys)=>{
     s.phase=stage
     s.missing=keys
     s.review=null
+    s.stage=p?'QUALIFIED':'NEW_LEAD'
     s.reason='INCOMPLETE'
     s.question=copy(s,keys[0]==='product' && x.intent==='GREETING'?'welcome':keys[0],{...d,unit:s.unit==='Kg'?'kg':s.unit==='Box'?'boxes':s.unit?.toLowerCase()+'s',product:s.product})
     return s.question
@@ -95,8 +104,10 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
     s.reason=stock<+p.min_order_qty?'STOCK':'INCOMPLETE'
     return s.question=result.message
   }
-  const unit=s.reviewRate || price(p,s.qty).base
-  const data={product:s.product,quantity:s.qty,unit:s.unit,rate:format(unit),subtotal:format(unit*s.qty)}
+  const policy=price(p,s.qty)
+  if(s.reviewRate && (s.reviewRate<policy.floor || s.reviewRate>policy.base)) s.reviewRate=null
+  const unit=s.reviewRate || policy.base
+  const data={product:s.product,quantity:s.qty,unit:s.unit.toLowerCase()+(s.qty===1 || s.unit.toLowerCase()==='kg'?'':s.unit.toLowerCase()==='box'?'es':'s'),rate:format(unit),subtotal:format(unit*s.qty)}
   if(!s.wantQuote) {
     s.phase='ESTIMATE'
     s.reason='PRICE'
@@ -120,7 +131,7 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
     s.stage='QUALIFIED'
   }
   if(s.quote) {
-    if(x.intent==='CONFIRM' && !s.offer) {
+    if(x.intent==='CONFIRM' && !s.offer && (!s.requireReceipt || s.sentQuote===s.quote.id)) {
       ops.order()
       s.phase='ORDER_CONFIRMED'
       return copy(s,'confirmed',{...data,billing_name,order_id:s.order})
@@ -135,7 +146,7 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
       s.phase=s.stage
       return msg
     }
-    if(/^order$/i.test(text)) {
+    if(/^order$/i.test(text) && (!s.requireReceipt || s.sentQuote===s.quote.id)) {
       s.phase='ORDER_PENDING'
       s.reason='PENDING'
       return s.question=copy(s,'order_request',{quote_id:s.quote.id})
@@ -144,6 +155,7 @@ function processTurn(s,x,p,stock,now,ops,body,profile) {
   }
   s.stage='QUALIFIED'
   s.reason='INCOMPLETE'
+  if(x.intent==='REVIEW' && s.count) return copy(s,'review',{summary})
   if(s.review===version && /^(1|create quote|approve|बनाएं)$/i.test(text)) {
     quote(s,p,stock,now,unit)
     const q=s.quote

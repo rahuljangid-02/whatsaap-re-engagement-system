@@ -93,6 +93,7 @@ function build(path, dir, env, call, clock = Date.now) {
   }
   const schedule = (s) => {
     s.due = null
+    if (s.quote && s.phase && sync && s.sentQuote!==s.quote.id) return
     if (s.phase && sync && !s.replyAt && !s.count) return
     if (!s.consent || terminal(s) || s.approval || s.manual || !s.reason || s.count >= 2) return
     if (
@@ -206,13 +207,23 @@ function build(path, dir, env, call, clock = Date.now) {
     if (sync && now - at > 300000 && !['STOP', 'DECLINE'].includes(parse(text, products).intent))
       return { ignored: true }
     const x = interpret(text, products, s, observed ? body.context : s?.count ? 'actions' : null)
-    const staged = env.STAGED_SALES === 'true' && !observed
+    const staged = env.STAGED_SALES === 'true' && !observed && !s?.observed
+    if (staged && s?.phase==='QUOTE_SAVED' && s.quote && sync && !verified) {
+      const history=await cms.history(phone)
+      const prev=history.at(-2)
+      if(prev?.id===s.inboundId && prev.replyText?.includes(s.quote.id) && !prev.manual && !prev.failed &&
+          ['sent','delivered','read'].includes(String(prev.delivery).toLowerCase())) {
+        s.sentQuote=s.quote.id
+        s.stage=s.phase='QUOTATION_SENT'
+      }
+    }
     if (staged) {
       const qty = text.match(/(?:^|\s)(\d+)\s*(?:bags?|kg|boxes|litres?|pieces?|tons?|blocks?)\b/i)
+      if (s?.phase && /^(edit|change quantity)$/i.test(text)) x.qty=0
       if (qty && !['STOP','DECLINE','HUMAN','LATER'].includes(x.intent)) {
         x.qty=Number(qty[1])
         x.intent='ENQUIRY'
-      } else if (s?.phase==='REVIEW_PENDING' && /^[123]$/.test(text)) {
+      } else if (s?.phase==='REVIEW_PENDING' && !s.count && /^[123]$/.test(text)) {
         x.intent=text==='3'?'DECLINE':'REVIEW'
         x.qty=0
       } else if (s?.phase && !/^\d+$/.test(text) && !x.product && x.intent!=='CHANGE') x.qty=0
@@ -315,6 +326,8 @@ function build(path, dir, env, call, clock = Date.now) {
         return { ignored: true }
     }
     if (s && terminal(s) && x.intent === 'STOP') s.reorder = false
+    if(staged && s?.phase && /^(?:1|2|3)$/.test(text) && s.count) x.qty=0
+    if (staged && s?.approval && !['STOP','DECLINE'].includes(x.intent)) return {stage:s.stage,message:s.reply}
     const fresh = !s || terminal(s) || (x.product && s.pid && s.pid !== x.product.product_id)
     if (fresh)
       s = {
@@ -351,6 +364,7 @@ function build(path, dir, env, call, clock = Date.now) {
             ['PRICE_HIGH', 'DISCOUNT', 'LOWER', 'DELIVERY', 'PENDING'].includes(x.intent))) &&
         x.qty !== s.qty
       ) {
+        s.review = null
         s.reviewRate = null
         s.qty = x.qty
         s.quote = null
@@ -373,6 +387,7 @@ function build(path, dir, env, call, clock = Date.now) {
       if (sync && fields.whatsapp_consent != null) s.consent = growth.yes(fields.whatsapp_consent)
       // A negative signal wins even if the stored CMS opt-in is older.
       if (body.consent === false || (observed && !growth.yes(fields.whatsapp_consent))) s.consent = false
+      if(staged) s.requireReceipt=sync || live
       if (observed) s.observed = true
       if (fresh) s.reorder = old?.reorder
       if (!observed && !sync && typeof body.reorderConsent === 'boolean') s.reorder = body.reorderConsent
@@ -542,8 +557,9 @@ function build(path, dir, env, call, clock = Date.now) {
                   : 'One agent reply observed'
         if (s && lastSeen.id === s.inboundId && lastSeen.at === s.inbound && lastSeen.lastReply > s.inbound &&
             !s.count && lastSeen.lastReply !== s.replyAt && !terminal(s)) {
-          if (s.phase==='QUOTE_SAVED' && !lastSeen.failed && !lastSeen.manual &&
+          if (s.phase==='QUOTE_SAVED' && s.quote && !lastSeen.failed && !lastSeen.manual &&
               lastSeen.replyText?.includes(s.quote.id) && ['sent','delivered','read'].includes(String(lastSeen.delivery).toLowerCase())) {
+            s.sentQuote=s.quote.id
             s.phase=s.stage='QUOTATION_SENT'
           }
           s.replyAt = lastSeen.failed || lastSeen.manual ? null : lastSeen.lastReply
@@ -738,6 +754,12 @@ function build(path, dir, env, call, clock = Date.now) {
         d.message,
       )
       if (!live) {
+        if(s.phase && !sync) {
+          s.count++
+          s.lastFollow=now
+          schedule(s)
+          save(s)
+        }
         out.push(d)
         record(uuid(), s, 'PREVIEW', { strategy: d.strategy })
         continue
@@ -761,7 +783,7 @@ function build(path, dir, env, call, clock = Date.now) {
         s.count++
         s.lastFollow = s.activity = clock()
         s.status = 'FOLLOWUP_' + s.count + '_SENT'
-        s.stage = 'FOLLOW_UP_PENDING'
+        if(!s.phase) s.stage = 'FOLLOW_UP_PENDING'
         schedule(s)
         save(s)
         record(uuid(), s, 'OUTREACH', d)
@@ -926,8 +948,14 @@ function build(path, dir, env, call, clock = Date.now) {
           b.unitPaise > base
         )
           throw Error('policy')
-        s.reply = quote(s, p, stock(s.pid), clock(), b.unitPaise)
-        run('INSERT INTO quotes VALUES(?,?,?)', s.quote.id, s.id, JSON.stringify(s.quote))
+        if(s.details) {
+          s.reviewRate=b.unitPaise
+          s.quote=s.offer=s.review=s.approval=null
+          s.reply=require('./journey').processTurn(s,{intent:'REVIEW'},p,stock(s.pid),clock(),{},{text:'review'})
+        } else {
+          s.reply = quote(s, p, stock(s.pid), clock(), b.unitPaise)
+          run('INSERT INTO quotes VALUES(?,?,?)', s.quote.id, s.id, JSON.stringify(s.quote))
+        }
       } else {
         s.stage = 'QUALIFIED'
         s.offer = null

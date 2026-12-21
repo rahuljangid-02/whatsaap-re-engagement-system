@@ -53,7 +53,7 @@ function fields(s) {
     last_message: s.message,
     objection: ['PRICE_HIGH', 'DISCOUNT'].includes(s.reason) ? s.reason : '',
     customer_intent: s.intent,
-    whatsapp_consent: s.consent,
+    whatsapp_consent: s.details && !s.consent && s.status!=='OPT_OUT' ? undefined : s.consent,
     reengagement_status: s.status,
     negotiation_attempts: s.tries,
     requested_discount: s.requested || 0,
@@ -87,10 +87,11 @@ function connect(call, env) {
       .filter((m) => m.role === 'assistant')
       .sort((a, b) => timestamp(a.created_at) - timestamp(b.created_at))
     if (!messages.length) throw Error(c.manual_reply_enabled !== false ? 'manual' : 'awaiting first message')
-    return messages.map((m) => {
+    return messages.map((m,index) => {
       const at = timestamp(m.created_at)
       if (!Number.isFinite(at)) throw Error('missing message')
-      const after = replies.filter((r) => timestamp(r.created_at) > at)
+      const until=messages[index+1] ? timestamp(messages[index+1].created_at) : Infinity
+      const after = replies.filter((r) => timestamp(r.created_at) > at && timestamp(r.created_at)<until)
       const text = typeof m.content === 'string' ? m.content.trim() : ''
       return {
         manual: c.manual_reply_enabled !== false,
@@ -159,7 +160,7 @@ function connect(call, env) {
     )
       throw Error('closed in CMS')
     if (
-      s.observed &&
+      (s.observed || s.details) &&
       Number.isFinite(timestamp(c.custom_fields?.last_customer_message_at)) &&
       timestamp(c.custom_fields.last_customer_message_at) > s.inbound
     )

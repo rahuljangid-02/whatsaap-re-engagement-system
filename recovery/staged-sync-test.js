@@ -1,0 +1,59 @@
+const assert = require('node:assert/strict')
+const {build} = require('./engine')
+const phone='+12025550131'
+const contact={phone_number:phone,id:'fixture',tags:[],custom_fields:{business_name:'ABC Traders'}}
+const chat={phone_number:phone, whatsapp_agent_uuid:'fixture',manual_reply_enabled:false,messages:[]}
+let now=Date.parse('2026-12-19T05:00:00Z')
+const env={MODE:'demo',QUIET_START:20,QUIET_END:9,TEST_PHONE:phone,AGENT_ID:'fixture',AGENT_SCOPE:'test',FIELD_KEY:'name',STAGED_SALES:'true',SYNC_CMS:'true',LIVE_SEND:'false',REMINDER_OWNER:'n8n'}
+async function mock(url,method,data){
+  if(url.includes('conversation-by-number'))return {results:[structuredClone(chat)]}
+  if(url.includes('templates/'))return []
+  if(url.includes('custom-fields'))return Object.keys(require('./mapping.json')).map(name=>({name}))
+  if(url.includes('?search='))return {results:[structuredClone(contact)]}
+  assert.ok(url.endsWith('/contacts/fixture/'),url)
+  if(method==='PATCH'){
+    Object.assign(contact.custom_fields,data.custom_fields)
+    contact.tags=data.tags
+  }
+  return structuredClone(contact)
+}
+const app=build(':memory:',process.env.MATRIX_FIXTURES || __dirname+'/../data',env,mock,()=>now)
+function add(role,content,delivery_status='sent'){
+  now+=1000
+  const msg={id:String(now),role,content,created_at:new Date(now).toISOString(),delivery_status,reply_type:'ai'}
+  chat.messages.push(msg)
+  return msg
+}
+async function turn(text){
+  const m=add('user',text)
+  const result=await app.event({phone,event_id:m.id,text,timestamp:m.created_at})
+  assert.equal(result.cms,'VERIFIED')
+  return result
+}
+async function test(){
+  const review=await turn('quote cement 100 bags pickup')
+  assert.equal(review.phase,'REVIEW_PENDING')
+  assert.match(review.message,/ABC Traders/)
+  const quote=await turn('create quote')
+  assert.equal(quote.phase,'QUOTE_SAVED')
+  assert.equal(contact.custom_fields.journey_phase,'QUOTE_SAVED')
+  add('assistant',quote.message,'failed')
+  await app.tick()
+  assert.equal(app.active(phone).due,null)
+  const retry=await turn('confirm order')
+  assert.ok(!retry.order_id)
+  add('assistant',retry.message,'delivered')
+  await app.tick()
+  assert.equal(app.active(phone).phase,'QUOTATION_SENT')
+  const permission=await turn('Reminders yes')
+  assert.equal(contact.custom_fields.whatsapp_consent,true)
+  assert.equal(permission.next,null)
+  add('assistant',permission.message)
+  await app.tick()
+  assert.ok(app.active(phone).due>now)
+  const order=await turn('confirm order')
+  assert.ok(order.order_id)
+  assert.equal(contact.custom_fields.order_id,order.order_id)
+  console.log('PASS staged CRM readback, failed delivery, matching quote receipt, permission, timer and order')
+}
+test().catch(error=>{console.error(error);process.exitCode=1})

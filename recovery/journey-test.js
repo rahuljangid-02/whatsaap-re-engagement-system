@@ -28,8 +28,27 @@ async function test(){
   now+=121000
   assert.match(JSON.stringify(await app.tick()),/Matrix follow-up/)
   assert.equal(app.stock('P001'),before)
+  now+=121000
+  assert.match(JSON.stringify(await app.tick()),/reminder later/)
+  now+=121000
+  assert.equal((await app.tick()).processed,0)
   assert.ok((await send('Confirm Order')).order_id)
   await send('Confirm Order')
   assert.equal(app.stock('P001'),before-120)
+  assert.match(app.document({id:q.quotation_id}).document,/42 Industrial Area/)
+  await send('quote 100 bags cement')
+  await send('pickup')
+  await send('GST billing')
+  assert.equal((await send('bad')).missing[0],'gstin')
+  assert.equal((await send('skip gst')).phase,'REVIEW_PENDING')
+  await send('1')
+  assert.equal((await send('10% discount')).phase,'NEGOTIATING')
+  assert.equal((await send('accept')).phase,'REVIEW_PENDING')
+  assert.equal((await send('create quote')).amount,33250)
+  assert.equal((await send('change quantity')).missing[0],'quantity')
+  assert.equal((await send('50 bags')).phase,'REVIEW_PENDING')
+  assert.equal((await send('1')).amount,17500)
+  assert.equal((await send('STOP')).status,'OPT_OUT')
+  assert.equal((await send('quote')).status,'OPT_OUT')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
