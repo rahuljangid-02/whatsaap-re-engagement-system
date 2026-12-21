@@ -222,7 +222,11 @@ function build(path, dir, env, call, clock = Date.now) {
       x.afterReminder=!!s?.count
       const qty = text.match(/(?:^|\s)(\d+)\s*(?:bags?|kg|boxes|litres?|pieces?|tons?|blocks?)\b/i)
       if (s?.phase && /^(edit|change quantity)$/i.test(text)) x.qty=0
-      if (qty && !['STOP','DECLINE','HUMAN','LATER'].includes(x.intent)) {
+      const spokenQty = s?.missing?.[0]==='quantity' && text.match(/^(?:ok(?:ay|ie+)?\s+)?(\d{1,5})\s+order\s+(?:krdi|kar do|kardo|kro|karo)[.!]?$/i)
+      if(spokenQty) {
+        x.qty=Number(spokenQty[1])
+        x.intent='QUOTE_REQUEST'
+      } else if (qty && !['STOP','DECLINE','HUMAN','LATER'].includes(x.intent)) {
         x.qty=Number(qty[1])
         x.intent='ENQUIRY'
       } else if (s?.phase==='REVIEW_PENDING' && !s.count && /^[123]$/.test(text)) {

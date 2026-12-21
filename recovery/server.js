@@ -267,9 +267,11 @@ http
         if(env.MODE!=='demo'||env.SYNC_CMS!=='false'||env.LIVE_SEND!=='false'||env.USE_AI!=='false'||env.COMPOSE_PROJECT_NAME!=='matrix-next') return send({},403)
         return send(await app.event({phone:'+12025550130',text:body.text,event_id:crypto.randomUUID(),timestamp:new Date().toISOString()}))
       }
-      send(await app[path](body))
+      const result=await app[path](body)
+      if(path==='event') console.info(JSON.stringify({operation:path,phase:result.phase || result.stage,ignored:!!result.ignored,duplicate:!!result.duplicate,cms:result.cms}))
+      send(result)
     } catch (e) {
-      console.error(e.code || e.name)
+      console.error(JSON.stringify({operation:'request',reason:['identity','recipient','unverified','event','stock','confirmation'].includes(e.message)?e.message:e.code || e.name}))
       send({ error: 'Unable to verify request or process event' }, 422)
     }
   })

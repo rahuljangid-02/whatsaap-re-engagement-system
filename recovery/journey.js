@@ -43,6 +43,7 @@ function collect(s, text, details = {}, profile = {}) {
     !/^(?:hi|hello|price|skip gst|no gst|gst billing|create quote|cancel|change quantity|pickup|delivery|पिकअप|डिलीवरी|व्यक्तिगत|कंपनी)$/i.test(
       text,
     ) &&
+    !/^(?:proceed without (?:it|that)|skip (?:it|this)|not provided|unknown|no thanks|later|n\/a|none)[.!]?$/i.test(text) &&
     s.missing?.length &&
     !/^(?:.*\b(?:bags?|kg|boxes|quote|quotation)\b.*|[0-9]+)$/i.test(text) &&
     !Object.keys(input).length &&

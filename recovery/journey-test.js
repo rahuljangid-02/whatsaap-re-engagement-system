@@ -26,9 +26,13 @@ async function send(text, details) {
 async function test() {
   const before = app.stock('P001')
   assert.equal((await send('Cement quote')).missing[0], 'quantity')
+  assert.equal((await send('10')).missing[0],'quantity')
+  assert.equal((await send('Okiee 30 order krdi')).missing[0],'billing_type')
+  assert.equal(app.active(phone).qty,30)
   assert.equal((await send('100 bags')).missing[0], 'billing_type')
   assert.equal((await send('business')).missing[0], 'fulfilment')
   assert.equal((await send('delivery')).missing[0], 'business_name')
+  assert.equal((await send('Proceed without it')).missing[0], 'business_name')
   assert.equal(
     (await send('Company: ABC Traders, City: Jaipur, Address: 42 Industrial Area')).missing[0],
     'pincode',
