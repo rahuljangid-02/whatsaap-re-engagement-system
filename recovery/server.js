@@ -71,7 +71,7 @@ http
       const bridge = env.BRIDGE_KEY && req.headers['x-matrix'] === env.BRIDGE_KEY
       if (
         !(
-          (local && ['inspect', 'decision', 'stats', 'probe', 'document', 'simulate'].includes(path)) ||
+          (local && ['inspect', 'decision', 'stats', 'probe', 'document', 'simulate', 'callback'].includes(path)) ||
           (bridge && ['claim/kipps', 'claim/ai', 'event', 'tick', 'decision'].includes(path))
         )
       )

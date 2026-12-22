@@ -121,6 +121,26 @@ async function refresh() {
             timeStyle: 'short',
           }) + ' IST'
         : '—'
+    $('voicePanel').hidden = !d.callbacks?.length
+    $('callbacks').replaceChildren()
+    for (const item of d.callbacks || []) {
+      const row = el('p', ['••' + item.ending, item.product, when(item.requested), item.status.replaceAll('_',' ')].filter(Boolean).join(' · '))
+      if (item.status === 'DUE') {
+        const button = el('button','Approve callback')
+        button.onclick = async () => {
+          if (!window.confirm('Start one voice workflow for the requested callback to ••' + item.ending + '?')) return
+          button.disabled = true
+          try {
+            await api('callback', { id:item.id, request:item.request })
+            await refresh()
+          } catch {
+            $('alert').textContent = 'Callback needs review. Check the latest conversation and provider status.'
+          }
+        }
+        row.append(' ', button)
+      }
+      $('callbacks').append(row)
+    }
     const label = (v) =>
       String(v || '')
         .replaceAll('_', ' ')

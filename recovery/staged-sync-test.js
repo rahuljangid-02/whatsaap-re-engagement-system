@@ -81,12 +81,64 @@ async function test() {
   await app.tick()
   assert.ok(app.active(phone).due > now)
   const decline = await turn('No reminders')
-  assert.equal(contact.custom_fields.whatsapp_consent,false)
-  assert.equal(decline.next,null)
-  assert.equal(decline.stage,'QUOTATION_SENT')
-  add('assistant',decline.message)
+  assert.equal(contact.custom_fields.whatsapp_consent, false)
+  assert.equal(decline.next, null)
+  assert.equal(decline.stage, 'QUOTATION_SENT')
+  add('assistant', decline.message)
   await app.tick()
-  assert.equal(app.active(phone).due,null)
+  assert.equal(app.active(phone).due, null)
+  await turn('Call me in 2 minutes')
+  const request = app.stats().callbacks[0]
+  assert.equal(request.status, 'REVIEW_ONLY')
+  await assert.rejects(app.callback(request), /unavailable/)
+  const original = global.fetch
+  let sent = 0
+  global.fetch = async (url, opts) => {
+    sent++
+    assert.equal(url.href, 'https://example.kipps.ai/mock-campaign')
+    assert.equal(opts.headers.Authorization, 'Api-Key test-only')
+    assert.deepEqual(JSON.parse(opts.body), { phone })
+    if (sent === 2) throw Error('timeout')
+    return { ok: true }
+  }
+  try {
+    Object.assign(env, {
+      VOICE_ENABLED: 'true',
+      VOICE_WEBHOOK: 'https://example.kipps.ai/mock-campaign',
+      VOICE_API_KEY: 'test-only',
+    })
+    await assert.rejects(app.callback(request), /unavailable/)
+    now += 120000
+    assert.equal(app.stats().callbacks[0].status, 'DUE')
+    assert.equal(sent, 0)
+    chat.manual_reply_enabled = true
+    await assert.rejects(app.callback(request), /needs review/)
+    chat.manual_reply_enabled = false
+    const outcomes = await Promise.allSettled([app.callback(request), app.callback(request)])
+    assert.equal(outcomes[0].value.status, 'SUBMITTED')
+    assert.equal(outcomes[1].status, 'rejected')
+    assert.equal(sent, 1)
+    await turn('Call me in 2 minutes')
+    const second = app.stats().callbacks[0]
+    now += 120000
+    assert.equal((await app.callback(second)).status, 'CHECK_PROVIDER')
+    await assert.rejects(app.callback(second), /unavailable/)
+    assert.equal(sent, 2)
+    await turn('Call me in 1 minute')
+    const third = app.stats().callbacks[0]
+    add('user', 'cancel callback')
+    now += 60000
+    await assert.rejects(app.callback(third), /needs review/)
+    await turn('cancel callback')
+    assert.equal(app.stats().callbacks.length, 0)
+    assert.equal(sent, 2)
+  } finally {
+    global.fetch = original
+    env.VOICE_ENABLED = 'false'
+  }
+  console.log(
+    'PASS staff-approved voice callback, manual hold, cancellation, double-click, uncertain delivery',
+  )
   const order = await turn('confirm order')
   assert.ok(order.order_id)
   assert.equal(contact.custom_fields.order_id, order.order_id)

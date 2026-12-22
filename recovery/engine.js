@@ -2,6 +2,7 @@ const fs = require('node:fs'),
   { DatabaseSync } = require('node:sqlite')
 const growth = require('./growth')
 const conversation = require('./conversation')
+const voice = require('./voice')
 const { parse, respond, price, quote, draft, interpret } = require('./dialog')
 const { normalize, connect, retailerProfile, timestamp } = require('./kipps')
 const uuid = () => crypto.randomUUID(),
@@ -380,7 +381,14 @@ function build(path, dir, env, call, clock = Date.now) {
         s.selecting=context.selecting
         s.conversationClosed=!!context.closed
         if(context.reply){x.qty=0; if(!context.keepReview)s.review=null; if(!context.keepReview)s.reason=null;s.status=terminal(s)?s.status:'NOT_REQUIRED'}
-        if(context.voice!==undefined){s.voice=context.voice;s.voiceRequest=Number.isFinite(s.voice)?uuid():null;s.voiceDispatch=null}
+        if(context.voice!==undefined){
+          s.voice=context.voice
+          s.voiceRequest=Number.isFinite(s.voice)?uuid():null
+          s.voiceInbound=body.event_id
+          s.voiceDispatch=null
+        } else if(s.voice && s.voiceInbound!==body.event_id){
+          s.voice=s.voiceRequest=null
+        }
         if(['STOP','DECLINE'].includes(x.intent)||context.closed||(x.intent==='LATER' && !context.voice)){s.voice=null;s.voiceRequest=null}
       }
       if (s.status === 'DELIVERY_FAILED') s.status = 'NOT_REQUIRED'
@@ -893,7 +901,10 @@ function build(path, dir, env, call, clock = Date.now) {
     return {
       ...a,
       ...o,
-      callbacks: current.filter(s=>Number.isFinite(s.voice)&&!terminal(s)).map(s=>({id:s.id,ending:s.phone.slice(-4),requested:iso(s.voice),product:s.product})),
+      callbacks: current.filter(s=>Number.isFinite(s.voice)&&!terminal(s)).map(s=>({
+        id:s.id,request:s.voiceRequest,ending:s.phone.slice(-4),requested:iso(s.voice),
+        product:s.product,status:voice.state(s,env,clock())
+      })),
       simulator: env.COMPOSE_PROJECT_NAME==='matrix-next' && !sync && !live && env.MODE==='demo',
       documents: all("SELECT id FROM quotes WHERE json_extract(details, '$.document') IS NOT NULL ORDER BY rowid DESC LIMIT 25"),
       ...growth.insights(states, current, all, clock()),
@@ -912,6 +923,17 @@ function build(path, dir, env, call, clock = Date.now) {
       live,
       sync,
     }
+  }
+  async function callback({id,request}) {
+    const row=one("SELECT state FROM journeys WHERE id=? AND active=1",id)
+    if(!row)throw Error('unknown callback')
+    const s=JSON.parse(row.state)
+    const mark=status=>tx(()=>{
+      if(!run("UPDATE journeys SET state=json_set(state,'$.voiceDispatch',?) WHERE id=? AND active=1 AND json_extract(state,'$.voiceRequest')=? AND json_extract(state,'$.voiceDispatch') IS ?",status,s.id,request,s.voiceDispatch||null).changes)throw Error('stale callback')
+      record(uuid(),s,'VOICE',{request,status})
+      s.voiceDispatch=status
+    })
+    return voice.dispatch(s,request,{env,cms,clock,mark})
   }
   async function decision(b) {
     if (b.action === 'stats') return stats()
@@ -1071,6 +1093,7 @@ function build(path, dir, env, call, clock = Date.now) {
     event: serial(ingest),
     stats,
     decision: serial(decision),
+    callback: serial(callback),
     tick: async () => {
       if (busy) return { busy: true }
       busy = true

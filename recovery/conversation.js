@@ -150,7 +150,12 @@ function plan(mem, s, x, text, products, now) {
       reply: 'Callback request recorded for staff review. No call is confirmed.',
     }
   if (/^cancel (?:my )?call(?:back)?$/i.test(text))
-    return { voice: null, reply: 'Callback request cancelled.' }
+    return {
+      voice: null,
+      reply: s?.voiceDispatch
+        ? 'A callback was already submitted for review. Please contact the team to check cancellation.'
+        : 'No pending callback remains here.',
+    }
   if (x.intent === 'LATER' || /^(?:reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text))
     return {}
   if (/^remind later$/i.test(text)) {

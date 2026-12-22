@@ -42,3 +42,11 @@ For WhatsApp, import sales/product-picker.flow.json into the Meta Flow editor fo
 The parser accepts the original JSON message containing materials as a list of catalog IDs and an optional flow_token. It rejects unknown product IDs and extra fields. Check that Kipps exposes this exact text, the sender, message ID and timestamp in both the incoming event and conversation history before switching. Never synthesize message identity or silently replace the original message with a transform. If Kipps exposes a different format, use named text pending a verified adapter.
 
 Run node recovery/dashboard-test.js with jsdom 26 available on NODE_PATH for the isolated UI smoke test. This uses an in-memory database with no external network.
+
+## Requested voice callbacks
+
+"Call me tomorrow at 3 pm" records a separate callback request. If the time is missing the agent asks for one. This pauses chat reminders. The dashboard shows the masked number and requested time in India. A newer buyer message invalidates the previous request. A missed WhatsApp reminder never starts a call.
+
+To test against a real provider, configure a dedicated Kipps campaign with an API webhook trigger and an outbound phone call node using a configured voice agent and registered caller number. Map phone to the recipient. Store VOICE_WEBHOOK and VOICE_API_KEY outside Git. Only set VOICE_ENABLED=true for an authorized test with SYNC_CMS=true, STAGED_SALES=true, AGENT_SCOPE=test, the correct AGENT_ID and one verified TEST_PHONE. This setting is independent of WhatsApp LIVE_SEND. Leave it disabled for simulation.
+
+Refresh the operator dashboard at the requested time. Staff can approve once within five minutes. The service verifies the latest sender message, manual mode and contact stage before submitting the phone to the configured Kipps HTTPS endpoint. SUBMITTED only means the provider accepted the HTTP request. Check the campaign for the call outcome. SUBMITTING or CHECK_PROVIDER requires manual inspection and cannot be retried automatically. Cancellation after submission must be checked with the provider.
