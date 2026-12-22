@@ -1,0 +1,20 @@
+﻿const assert = require('node:assert/strict')
+const { build } = require('./engine')
+const app = build(':memory:', process.env.MATRIX_FIXTURES || __dirname + '/../data', {}, () => {
+  throw Error('external')
+})
+const request = (billing, quantity = 30) => app.calculateSales({ billing, product: 'Cement', quantity })
+const quote = 'QUOTE|Demo Retail|SKIP|Jodhpur|10500'
+assert.equal(request(quote).success, false)
+assert.equal(request('PREVIEW', 2).review_id, undefined)
+const preview = request('PREVIEW')
+assert.equal(preview.total_amount, 10500)
+const approved = quote + '|' + preview.review_id
+assert.equal(request(approved, 40).success, false)
+const saved = request(approved)
+assert.equal(saved.status, 'GENERATED')
+assert.equal(request(approved).quotation_id, saved.quotation_id)
+assert.equal(request(approved.replace('Demo', 'Another')).success, false)
+assert.equal(app.db.prepare('SELECT COUNT(*) n FROM journeys').get().n, 0)
+app.db.close()
+console.log('PASS preview gate, wrong quantity, saved quote, duplicate, altered billing, no CRM journey')
