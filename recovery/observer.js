@@ -14,13 +14,21 @@ function context(m) {
   return 'chat'
 }
 const order = ['UNKNOWN', 'ACCEPTED', 'SENT', 'DELIVERED', 'READ']
+function deliveryStatus(value, error) {
+  const raw = String(value || '').toUpperCase()
+  if (error || ['FAILED','REJECTED','UNDELIVERABLE'].includes(raw)) return 'FAILED'
+  return order.includes(raw) ? raw : 'UNKNOWN'
+}
+function reminderState(count, status) {
+  if (status === 'FAILED') return 'DELIVERY_FAILED'
+  return 'FOLLOWUP_' + count + '_' + status
+}
 function observe({ env, clock, one, run, active, tx, ingest, save, record, schedule, products, polling }) {
   const start = Date.parse(env.GROWTH_START)
   function receipt(m, s, phone) {
     const provider = String(m.message_id || m.id || '')
     if (!provider) return
-    const raw = String(m.delivery_status || '').toUpperCase()
-    const status = m.error_message || raw === 'FAILED' ? 'FAILED' : order.includes(raw) ? raw : 'UNKNOWN'
+    const status = deliveryStatus(m.delivery_status, m.error_message)
     let row = one(
       'SELECT r.* FROM receipts r JOIN attempts a ON a.id=r.attempt WHERE r.provider_id=? AND a.phone=?',
       provider,
@@ -35,6 +43,11 @@ function observe({ env, clock, one, run, active, tx, ingest, save, record, sched
         return
       if (status === 'FAILED' && ['DELIVERED', 'READ'].includes(row.status)) return
       run('UPDATE receipts SET status=?,updated=? WHERE attempt=?', status, clock(), row.attempt)
+      if (status !== 'FAILED' && s && row.attempt === s.episode + '#' + s.count &&
+          /^FOLLOWUP_[12]_/.test(s.status) && !s.order && !s.manual) {
+        s.status = reminderState(s.count, status)
+        save(s)
+      }
       if (status === 'FAILED') {
         run("UPDATE attempts SET status='FAILED' WHERE id=?", row.attempt)
         if (s && row.attempt === s.episode + '#' + s.count && !s.order) {
@@ -78,7 +91,7 @@ function observe({ env, clock, one, run, active, tx, ingest, save, record, sched
       if (status !== 'FAILED') {
         s.count++
         s.lastFollow = m.at
-        s.status = 'FOLLOWUP_' + s.count + '_SENT'
+        s.status = reminderState(s.count, status)
         if (!s.abandoned) {
           s.abandoned = m.at
           s.drop = s.reason
@@ -138,8 +151,12 @@ function observe({ env, clock, one, run, active, tx, ingest, save, record, sched
     if (s?.observed && !s.order) {
       const last = msgs.findLast((m) => m.role === 'user')
       const reply = msgs.findLast((m) => m.role === 'assistant' && m.at > s.inbound && !marker(m))
-      const failed = !!reply?.error_message || String(reply?.delivery_status).toLowerCase() === 'failed'
-      const replyAt = reply?.reply_type === 'ai' && !failed ? reply.at : null
+      const failed = deliveryStatus(reply?.delivery_status, reply?.error_message) === 'FAILED'
+      // A read receipt proves transport only. A technical failure is not an estimate.
+      const text = typeof reply?.content === 'string' ? reply.content : ''
+      const unavailable = /technical (issue|problem|error)|could not reach|unable to verify|couldn't verify|could not verify|service unavailable|technical dikkat/i.test(text)
+      const outcome = failed ? 'FAILED' : unavailable ? 'VERIFICATION_FAILED' : reply ? 'OBSERVED' : 'WAITING'
+      const replyAt = reply?.reply_type === 'ai' && !failed && !unavailable ? reply.at : null
       const block =
         manual ||
         !!(reply && !replyAt) ||
@@ -152,7 +169,9 @@ function observe({ env, clock, one, run, active, tx, ingest, save, record, sched
         f.sales_stage === 'APPROVAL_PENDING' ||
         (s.reason !== 'REPEAT' && (!!f.order_id || ['LOST', 'ORDER_CONFIRMED'].includes(f.sales_stage)))
       const permission = yes(f.whatsapp_consent) && s.status !== 'OPT_OUT' && f.reengagement_status !== 'OPT_OUT'
-      if (s.manual !== block || s.consent !== permission || s.replyAt !== replyAt) {
+      if (s.replyOutcome !== outcome || s.reply !== text || s.manual !== block || s.consent !== permission || s.replyAt !== replyAt) {
+        s.reply = text
+        s.replyOutcome = outcome
         s.replyAt = replyAt
         s.manual = block
         s.consent = permission
@@ -165,4 +184,4 @@ function observe({ env, clock, one, run, active, tx, ingest, save, record, sched
     return s
   }
 }
-module.exports = { observe, marker }
+module.exports = { observe, marker, deliveryStatus, reminderState }

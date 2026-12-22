@@ -81,7 +81,16 @@ async function replay() {
   assert.equal(app.active(other).due, null)
   assert.equal(state().city, 'Jaipur')
   assert.equal(state().name, 'Test 0')
-  assert.equal(state().quote.total, 3500000)
+  assert.equal(state().quote, null)
+  // Seed an independently verified quote in the synthetic database for the
+  // operator / discount replay. Inbox polling cannot create that evidence.
+  const fixture = state()
+  fixture.verification = 'VERIFIED'
+  const product = {product_id:'P001',product_name:'Cement',unit:'Bag',unit_price:350,min_order_qty:20}
+  require('./dialog').quote(fixture, product, stock, now, 35000)
+  assert.equal(fixture.quote.total, 3500000)
+  app.db.prepare('INSERT INTO quotes VALUES(?,?,?)').run(fixture.quote.id,fixture.id,JSON.stringify(fixture.quote))
+  app.db.prepare('UPDATE journeys SET state=? WHERE id=?').run(JSON.stringify(fixture),fixture.id)
   assert.equal(contacts[0].custom_fields.sales_stage, 'QUALIFIED')
   assert.equal(contacts[0].custom_fields.quoted_amount, undefined)
   console.log(
@@ -98,10 +107,16 @@ async function replay() {
     delivery_status: 'delivered',
   })
   await scan()
+  assert.equal(app.stats().reminderLifecycle.DELIVERED, 1)
   first.delivery_status = 'read'
   await scan()
   assert.equal(app.stats().first, 1)
   assert.equal(app.stats().delivery[0].status, 'READ')
+  assert.equal(app.stats().reminderLifecycle.READ, 1)
+  first.delivery_status = 'sent'
+  await scan()
+  assert.equal(app.stats().reminderLifecycle.READ, 1)
+  assert.equal(app.stats().first, 1)
   await scan(65)
   say('6. Later\n7. Close\nMatrix follow-up', 0, 'assistant', {
     reply_type: 'ai',
@@ -160,7 +175,7 @@ async function replay() {
   Object.assign(contacts[2].custom_fields, { product_required: 'Cement', required_quantity: 100 })
   say('10% discount', 2)
   await scan()
-  assert.equal(app.active(staff).offer, 33250)
+  assert.ok(!app.active(staff).offer, 'No discount against an unverified enquiry')
   assert.equal(app.active(staff).city, 'Jaipur')
   say('Remind me later at 3 pm', 2)
   await scan()

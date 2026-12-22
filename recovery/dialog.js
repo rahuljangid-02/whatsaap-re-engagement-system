@@ -228,6 +228,12 @@ function respond(s, x, p, stock, now, ops) {
     s.stage = 'QUALIFIED'
     return 'Please ask the wholesaler to verify price and stock.'
   }
+  if (stock < +p.min_order_qty && (!s.qty || i === 'INFO' || i === 'PRICE')) {
+    s.quote = s.offer = s.estimate = null
+    s.reason = 'STOCK'
+    s.stage = 'QUALIFIED'
+    return 'This product is currently unavailable. Would you like another product?'
+  }
   if (i === 'INFO' || i === 'PRICE') {
     s.quote = s.offer = null
     s.stage = 'QUALIFIED'

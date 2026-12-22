@@ -1,5 +1,6 @@
 const fs = require('node:fs'),
   { DatabaseSync } = require('node:sqlite')
+const { deliveryStatus, reminderState } = require('./observer')
 const growth = require('./growth')
 const conversation = require('./conversation')
 const voice = require('./voice')
@@ -510,7 +511,17 @@ function build(path, dir, env, call, clock = Date.now) {
         },
       }
       const previous = s.quote?.id
-      s.reply = context.reply || (staged
+      // Polling observes Kipps. Do not manufacture a second sales conversation.
+      if (observed && !s.approval && !s.order && !terminal(s) &&
+          (['PRICE','INFO','QUOTE_REQUEST','ENQUIRY'].includes(x.intent) ||
+           (!s.quote && p && !['STOP','DECLINE','HUMAN','LATER','GREETING','CHANGE','INVALID_QUANTITY'].includes(x.intent)))) {
+        s.quote = s.review = s.offer = s.estimate = null
+        s.stage = p ? 'QUALIFIED' : 'NEW_LEAD'
+        s.verification = 'UNVERIFIED'
+        s.reason = ['PRICE_HIGH','DISCOUNT','PENDING','DELIVERY'].includes(x.intent) ? x.intent : p && s.qty ? 'QUOTE' : 'INCOMPLETE'
+        s.replyOutcome = 'WAITING'
+        s.reply = ''
+      } else s.reply = context.reply || (staged
         ? require('./journey').processTurn(s,x,p,stock(s.pid || ''),now,ops,{...body,text},profile)
         : respond(s, x, p, stock(s.pid || ''), now, ops))
 
@@ -811,7 +822,7 @@ function build(path, dir, env, call, clock = Date.now) {
       if (live) {
         if (
           !sync ||
-          (s.observed && s.reason === 'QUOTE') ||
+          (s.observed && (s.reason === 'QUOTE' || s.verification === 'UNVERIFIED')) ||
           env.KIPPS_QUIET_DISABLED !== 'true' ||
           (!everyone && env.TEST_CONSENT !== 'true') ||
           !cms.configured(s, d) ||
@@ -823,7 +834,9 @@ function build(path, dir, env, call, clock = Date.now) {
         } catch {
           continue
         }
-        if (!eligible(active(s.phone), clock())) continue
+        const latest = active(s.phone)
+        if (!latest || latest.episode !== s.episode || latest.count !== s.count ||
+            !eligible(latest, clock())) continue
       }
       run(
         'INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,0)',
@@ -861,12 +874,12 @@ function build(path, dir, env, call, clock = Date.now) {
           'INSERT INTO receipts VALUES(?,?,?,?)',
           id,
           receipt.message_id,
-          String(receipt.status).toUpperCase(),
+          deliveryStatus(receipt.status),
           clock(),
         )
         s.count++
         s.lastFollow = s.activity = clock()
-        s.status = 'FOLLOWUP_' + s.count + '_SENT'
+        s.status = reminderState(s.count, deliveryStatus(receipt.status))
         if(!s.phase) s.stage = 'FOLLOW_UP_PENDING'
         schedule(s)
         save(s)
@@ -884,6 +897,14 @@ function build(path, dir, env, call, clock = Date.now) {
     const a = one(
       "SELECT count(distinct journey) reached,count(distinct case when responded then journey end) returned,count(distinct phone) contacted,count(distinct case when responded then phone end) responded,count(case when n=1 then 1 end) first,count(case when n=2 then 1 end) second FROM attempts WHERE status='ACCEPTED'",
     )
+    // Count attempts by strongest provider evidence, separately from queued timers.
+    a.reminderLifecycle = Object.fromEntries(all(`
+      SELECT CASE WHEN a.status='ACCEPTED' THEN coalesce(r.status,'ACCEPTED')
+                  ELSE a.status END AS lifecycle, count(*) AS n
+      FROM attempts a LEFT JOIN receipts r ON r.attempt=a.id GROUP BY lifecycle
+    `).map(row => [row.lifecycle, row.n]))
+    a.reminderLifecycle.SCHEDULED = current.filter(s => s.due &&
+      !one('SELECT id FROM attempts WHERE id=?',s.episode+'#'+(s.count+1))).length
     a.reasons = {}
     a.catalog = products.map((p) => ({
       id: p.product_id,

@@ -281,8 +281,11 @@ http
 const salesApi=require('./sales-api')
 http
   .createServer(async (req, res) => {
-    const action=/^\/webhook\/(get_price_and_stock|prepare_quotation|confirm_quotation)$/.exec(req.url)?.[1]
-    const legacy=(action || req.url==='/webhook/sales') && salesApi.authorized(req.headers['x-kipps-secret'],env.SALES_HEADER_HASH)
+    const { action, allowed: legacy } = salesApi.quoteRoute(
+      req.method, req.url, req.headers['x-kipps-secret'], env.SALES_HEADER_HASH,
+    )
+    if (action && !legacy)
+      console.info(JSON.stringify({operation:action,status:'REJECTED'}))
     if (req.method !== 'POST' || (!legacy && req.url !== '/webhook/matrix-inbound') || !req.headers['x-kipps-secret']) {
       res.writeHead(403)
       return res.end()
@@ -318,6 +321,7 @@ http
       res.writeHead(upstream.status, { 'content-type': 'application/json' })
       res.end(upstream.ok ? await upstream.text() : '{}')
     } catch {
+      if (action) console.info(JSON.stringify({operation:action,status:'REQUEST_ERROR'}))
       res.writeHead(400)
       res.end()
     }

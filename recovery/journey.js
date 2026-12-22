@@ -162,6 +162,10 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
       product: s.product,
     })
     if(keys[0]==='quantity' && p && !s.qty){
+      s.estimate = null
+      const check = sales({ product: p.product_id, quantity: p.min_order_qty }, [p],
+        [{ product_id: p.product_id, available_stock: stock }], s.id)
+      if (!check.success) return (s.question = check.message)
       const rate='₹'+p.unit_price+'/'+p.unit.toLowerCase()
       const minimum=p.min_order_qty+' '+p.unit.toLowerCase()+(p.unit==='Kg'?'':p.unit==='Box'?'es':'s')
       return [p.product_name, ['Indicative price','अनुमानित भाव','Indicative rate'][s.lang]+' '+rate, ['Minimum order','न्यूनतम ऑर्डर','Minimum order'][s.lang]+' '+minimum].join(' · ')+'\n'+s.question
@@ -178,7 +182,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     s.id,
   )
   if (!result.success) {
-    s.review = s.quote = s.offer = null
+    s.estimate = s.review = s.quote = s.offer = null
     s.phase = 'COLLECTING_ITEM'
     s.missing = ['quantity']
     s.reason = stock < +p.min_order_qty ? 'STOCK' : 'INCOMPLETE'

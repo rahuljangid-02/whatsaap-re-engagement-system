@@ -41,6 +41,7 @@ function classify(c, contact, now, env, products, journey) {
       ].filter(Boolean),
     }
   if (yes(f.human_approval_required) || stage === 'APPROVAL_PENDING') return stop('Awaiting staff')
+  if (journey?.replyOutcome === 'VERIFICATION_FAILED') return stop('Price or stock verification failed')
   if (summary.manual) return stop('Manual chat')
   if (!buyer || !Number.isFinite(buyer.at) || typeof buyer.content !== 'string' || !buyer.content.trim())
     return stop('No visible buyer text')

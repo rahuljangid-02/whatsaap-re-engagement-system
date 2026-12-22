@@ -84,4 +84,9 @@ function calculate({ db, stock }, products, body, now = Date.now()) {
     throw e
   }
 }
-module.exports = { authorized, calculate }
+function quoteRoute(method, url, secret, hash) {
+  const action = /^\/webhook\/(get_price_and_stock|prepare_quotation|confirm_quotation)$/.exec(url)?.[1]
+  const allowed = method === 'POST' && Boolean(action || url === '/webhook/sales') && authorized(secret, hash)
+  return { action, allowed }
+}
+module.exports = { authorized, calculate, quoteRoute }
