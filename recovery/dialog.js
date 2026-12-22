@@ -26,22 +26,22 @@ function parse(text, products) {
   const discount = t.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|प्रतिशत)/)
   const quantity = t.replace(discount?.[0] || '', '').match(/(?:^|\s)(\d{1,7})(?=\s|$|[?!]|[.,](?:\s|$)|bags?|kg|बोरी)/)?.[1]
   const rules = [
-    ['STOP', /\bstop\b|unsubscribe|opt out|no (?:more )?(?:reminders?|follow[- ]?ups?)|(?:do not|don't) (?:remind|message|contact)|मत भेज|message mat/],
+    ['STOP', /\bstop\b|unsubscribe|opt out|no (?:more )?(?:reminders?|follow[- ]?ups?)|(?:do not|don't) (?:remind|message|contact)|मत भेज|message mat|बंद कर|\bband kar/],
     ['DECLINE', /not interested|cancel|decline|don't want|do not confirm|नहीं चाहिए|nahi chahiye/],
     ['HUMAN', /human|wholesaler|manager|मालिक/],
     ['LATER', /later|tomorrow|callback|call me|remind me (?:at|in|after|on)\b|baad|कल|बाद/],
     ['CONFIRM', /^(?:confirm order|i confirm (?:my |the )?order|ऑर्डर पक्का|order confirm karo)[.!]?$/],
-    ['ACCEPT', /^(accept|accept offer|deal|agreed|manzoor|मंजूर|स्वीकार)[.!]?$/],
+    ['ACCEPT', /^(accept|accept offer|accept rate|rate manzoor|दर मंजूर|deal|agreed|manzoor|मंजूर|स्वीकार)[.!]?$/],
     ['CHANGE', /change quantity|modify quantity|मात्रा बदल|quantity bad/],
     ['LOWER', /lower|less than|still high|reject offer|aur kam|और कम/],
-    ['PRICE_HIGH', /discuss price|negotiate|over budget|out of (?:my )?budget|budget se|भाव पर बात/],
+    ['PRICE_HIGH', /discuss price|negotiate|over budget|out of (?:my )?budget|budget se|भाव पर बात|(?:rate|bhav|price) par baat/],
     ['DISCOUNT', /discount|%|छूट|kam karo/],
     ['PRICE_HIGH', /too high|expensive|costly|price high|महंगा|महँगा|meh[ae]?nga|mahanga/],
     ['QUOTE_REQUEST', /\b(?:quote|quotation|written price)\b|कोटेशन/],
     ['INFO', /\b(?:details?|information|specifications?|minimum|tell me about)\b/],
     ['DELIVERY', /delivery|डिलीवरी/],
-    ['ALTERNATIVES', /alternative|दूसरा|dusra/],
-    ['PENDING', /how to order|place order|checkout|buy now/],
+    ['ALTERNATIVES', /alternative|other materials?|दूसरा|dusra/],
+    ['PENDING', /how to order|place order|review order|ऑर्डर देख|order dekh|checkout|buy now/],
     ['PRICE', /rate|price|भाव|कीमत/],
   ]
   let intent = rules.find(([, r]) => r.test(t))?.[0] || (product || quantity ? 'ENQUIRY' : 'UNKNOWN')
@@ -393,11 +393,13 @@ function draft(s) {
       strategy: s.count?'RESUME_ENQUIRY':row[3],
     }
   }
+  // An observed estimate is not a written quotation, so its amount is never sent.
+  const estimate = s.observed && s.reason === 'QUOTE'
   const context = [
     s.name || s.greeting,
     s.qty || '',
     s.product,
-    s.offer ? 'INR ' + s.offer / 100 + '/' + s.unit : s.quote ? 'INR ' + s.quote.total / 100 : '',
+    s.offer ? 'INR ' + s.offer / 100 + '/' + s.unit : s.quote && !estimate ? 'INR ' + s.quote.total / 100 : '',
   ]
     .filter(Boolean)
     .join(' · ')

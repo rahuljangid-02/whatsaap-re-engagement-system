@@ -193,6 +193,24 @@ async function main() {
   await wait(5)
   assert.equal(attempts.length, 3)
   pass(20, 'Opt out')
+  app.db.close()
+  // Previewed with sending off, then switched to live: the reminder must still go out once.
+  fail = false
+  contact = undefined
+  const switched = path.join(path.dirname(store), 'switch.sqlite')
+  const open = (flag) => build(switched, path.resolve('data'), { ...env, LIVE_SEND: flag }, call, () => now)
+  const sentBefore = attempts.length
+  app = open('false')
+  await say('100 bags cement')
+  assert.equal((await wait(3)).previews.length, 1)
+  assert.equal(attempts.length, sentBefore)
+  app.db.close()
+  app = open('true')
+  await app.tick()
+  await app.tick()
+  assert.equal(attempts.length, sentBefore + 1)
+  assert.equal(state().count, 1)
+  pass(45, 'Preview does not block the live reminder')
   let calls = 0
   const ai = require('./ai').classifier(
     async () => {
@@ -411,7 +429,7 @@ async function main() {
   )
   assert.ok(sweep.stats().rows.every((r) => r.reason === 'Due for Kipps review'))
   pass(44, 'All agent conversations across pages, including non-test numbers')
-  assert.deepEqual(results.map(([id]) => id).sort((a, b) => a - b), Array.from({ length: 44 }, (_, i) => i + 1))
+  assert.deepEqual(results.map(([id]) => id).sort((a, b) => a - b), Array.from({ length: 45 }, (_, i) => i + 1))
   fs.writeFileSync(
     'recovery/results.md',
     '# Isolated test run\n\nReal SQLite, CSV and sales engine. In-memory Kipps and Gemini doubles. No WhatsApp traffic.\n\n' +

@@ -20,7 +20,7 @@ fs.writeFileSync(path.join(dir, 'data/products.csv'), [
 fs.writeFileSync(path.join(dir, 'data/inventory.csv'), 'product_id,available_stock\nP001,400\nP002,1400\n' +
   Array.from({ length: 8 }, (_, i) => 'P' + String(i + 3).padStart(3, '0') + ',1000').join('\n'))
 console.log('Temporary evidence directory', dir)
-for (const script of ['../sales/test.js', 'sales-api-test.js', 'test.js', 'pipeline.js', 'quotation-test.js', 'journey-test.js', 'context-test.js', 'staged-sync-test.js', 'demo.js']) {
+for (const script of ['../sales/test.js', 'sales-api-test.js', 'test.js', 'templates-test.js', 'pipeline.js', 'quotation-test.js', 'journey-test.js', 'context-test.js', 'staged-sync-test.js', 'demo.js']) {
   console.log(script)
   execFileSync(process.execPath, [path.join(__dirname, script)], {
     cwd: dir, stdio: 'inherit',

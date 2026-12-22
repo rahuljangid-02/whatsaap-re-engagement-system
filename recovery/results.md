@@ -46,3 +46,4 @@ Real SQLite, CSV and sales engine. In-memory Kipps and Gemini doubles. No WhatsA
 42. PASS — Background sync preserves a newer CMS correction
 43. PASS — Pending, closed, opted-out, manual, approval and capped conversations
 44. PASS — All agent conversations across pages, including non-test numbers
+45. PASS — Preview does not block the live reminder

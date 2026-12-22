@@ -13,7 +13,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Replay failed' }
 
 The runner generates ten synthetic catalog items and stock in a fresh temporary folder. It runs sales/test.js, recovery/test.js, pipeline.js, quotation-test.js and demo.js in order. SQLite is temporary or in memory. The numbered report is under the printed temporary directory at `recovery/results.md`. The other checks print to the console. The experimental SQLite warning is expected on the tested runtime. No services or setup are needed.
 
-Expect **sales validations, 44 numbered passes, eight additional PASS lines, six numbered replay sections and exit 0**. Numbers in the suite follow execution order. Rerun the same command for fresh state. Keep the terminal output available to scroll. Show only synthetic output and [the pipeline table](submission.md). Crop local paths. Keep dashboards, secrets and live conversations off screen.
+Expect **sales validations, 45 numbered passes, eight additional PASS lines, six numbered replay sections and exit 0**. Numbers in the suite follow execution order. Rerun the same command for fresh state. Keep the terminal output available to scroll. Show only synthetic output and [the pipeline table](submission.md). Crop local paths. Keep dashboards, secrets and live conversations off screen.
 
 ## Record
 

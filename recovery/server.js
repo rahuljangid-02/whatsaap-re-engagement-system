@@ -284,9 +284,10 @@ http
     const { action, allowed: legacy } = salesApi.quoteRoute(
       req.method, req.url, req.headers['x-kipps-secret'], env.SALES_HEADER_HASH,
     )
+    const sales = req.url === '/webhook/sales' && env.STAGED_SALES !== 'true' && !env.SALES_HEADER_HASH
     if (action && !legacy)
       console.info(JSON.stringify({operation:action,status:'REJECTED'}))
-    if (req.method !== 'POST' || (!legacy && req.url !== '/webhook/matrix-inbound') || !req.headers['x-kipps-secret']) {
+    if (req.method !== 'POST' || (!legacy && !sales && req.url !== '/webhook/matrix-inbound') || !req.headers['x-kipps-secret']) {
       res.writeHead(403)
       return res.end()
     }
@@ -308,14 +309,14 @@ http
         res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'})
         return res.end(JSON.stringify(result))
       }
-      if (env.SYNC_CMS !== 'true' || !env.TEST_PHONE || typeof body.text !== 'string') {
+      if (!sales && (env.SYNC_CMS !== 'true' || !env.TEST_PHONE || typeof body.text !== 'string')) {
         res.writeHead(403)
         return res.end()
       }
-      const upstream = await fetch('http://n8n:5678/webhook/matrix-inbound', {
+      const upstream = await fetch('http://n8n:5678' + req.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'X-Kipps-Secret': req.headers['x-kipps-secret'] },
-        body: JSON.stringify({ text: body.text, phone:body.phone, event_id:body.event_id, timestamp:body.timestamp, details:body.details }),
+        body: JSON.stringify(sales ? { product: body.product, quantity: body.quantity, billing: body.billing } : { text: body.text, phone:body.phone, event_id:body.event_id, timestamp:body.timestamp, details:body.details }),
         signal: AbortSignal.timeout(45000),
       })
       res.writeHead(upstream.status, { 'content-type': 'application/json' })

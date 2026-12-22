@@ -2,7 +2,7 @@
   "name": "Matrix co. | WhatsApp sales",
   "nodes": [
     {
-      "id": "20162406-a00b-48aa-a130-000000000001",
+      "id": "20162406-a00b-48aa-a130-000000000001", "webhookId": "6f0c1c5e-6b1e-4b57-9d1a-3c1f5b7a2e11",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.3,

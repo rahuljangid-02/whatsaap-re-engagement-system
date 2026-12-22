@@ -54,6 +54,8 @@ Only confirmed local orders contribute to average order value, lifetime revenue 
 
 For a price exception, check the customer's request, then approve a price within the displayed bounds, decline or assign it to staff. Taking over locally pauses the local timer. Use Manual in Kipps for a live staff conversation. Decisions are dashboard-only. Relay the result in the chat. In the observed path, a buyer's explicit Confirm Order creates a verification task. Compare the exact product, quantity and total before recording a sale. The server rechecks the latest buyer message, quote, expiry and stock. Accept and numeric menu choices cannot deduct inventory.
 
+Set OBSERVED_QUOTE_REMINDERS=true to let n8n remind observed customers who received an estimate. The message omits the amount, and templates with an amount variable stay blocked.
+
 ## Reading results
 
 - Priority combines product, quantity, available quote, repeat history, negotiation or pending confirmation, and consent. The dashboard shows each contribution. The historical rate uses other closed, reached enquiries with the same drop-off reason and appears only with at least ten examples.

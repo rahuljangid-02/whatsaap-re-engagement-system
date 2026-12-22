@@ -818,11 +818,16 @@ function build(path, dir, env, call, clock = Date.now) {
       if (!eligible(s, now)) continue
       const id = s.episode + '#' + (s.count + 1),
         d = draft(s)
-      if (one('SELECT id FROM attempts WHERE id=?', id)) continue
+      // A dry-run preview was never sent, so it must not block the live attempt.
+      const prior = one('SELECT status FROM attempts WHERE id=?', id)
+      if (prior && !(live && prior.status === 'PREVIEW')) continue
       if (live) {
         if (
           !sync ||
-          (s.observed && (s.reason === 'QUOTE' || s.verification === 'UNVERIFIED')) ||
+          // An observed reply permits a price-free follow-up, never a verified quote.
+          (s.observed && (s.reason === 'QUOTE'
+            ? env.OBSERVED_QUOTE_REMINDERS !== 'true' || s.replyOutcome !== 'OBSERVED' || !s.replyAt
+            : s.verification === 'UNVERIFIED')) ||
           env.KIPPS_QUIET_DISABLED !== 'true' ||
           (!everyone && env.TEST_CONSENT !== 'true') ||
           !cms.configured(s, d) ||
@@ -838,8 +843,11 @@ function build(path, dir, env, call, clock = Date.now) {
         if (!latest || latest.episode !== s.episode || latest.count !== s.count ||
             !eligible(latest, clock())) continue
       }
-      run(
-        'INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,0)',
+      const claim = run(
+        `INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,0)
+         ON CONFLICT(id) DO UPDATE SET at=excluded.at, reason=excluded.reason,
+           strategy=excluded.strategy, status=excluded.status, detail=excluded.detail
+         WHERE attempts.status='PREVIEW' AND excluded.status='SENDING'`,
         id,
         s.id,
         s.phone,
@@ -850,6 +858,7 @@ function build(path, dir, env, call, clock = Date.now) {
         live ? 'SENDING' : 'PREVIEW',
         d.message,
       )
+      if (!claim.changes) continue
       if (!live) {
         if(s.phase && !sync) {
           s.count++

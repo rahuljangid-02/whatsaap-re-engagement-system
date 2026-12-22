@@ -274,17 +274,12 @@ function connect(call, env) {
       throw Error('target')
     const config = JSON.parse(env.TEMPLATES || '{}')[d.strategy + '_' + s.lang + '_' + (s.count + 1)]
     if (!config?.name || config.approved !== true) throw Error('template')
-    const values = {
-      name: s.name || s.greeting,
-      product: s.product,
-      quantity: s.qty,
-      amount: s.quote?.total / 100,
-      message: d.message,
-    }
+    const resolved = values(s, d)
     const parameters = {}
     for (const [key, value] of Object.entries(config.variables)) {
-      if (!values[value]) throw Error('variable')
-      parameters[key] = String(values[value])
+      if (!resolved[value]) throw Error('variable')
+      // Template variables must stay on one line.
+      parameters[key] = String(resolved[value]).replace(/\s*\n\s*/g, ' · ').replace(/\s+/g, ' ')
     }
     const r = await call(wa + 'send-template/', 'POST', {
       agent_uuid: env.AGENT_ID,
@@ -296,9 +291,22 @@ function connect(call, env) {
       throw Error('unknown receipt')
     return { message_id: r.message_id, status: r.status || 'accepted' }
   }
+  // Every value must resolve before an attempt is recorded, otherwise it would be stuck in review.
+  function values(s, d) {
+    const estimate = s.observed && s.reason === 'QUOTE'
+    return {
+      name: s.name || s.greeting || ['there', 'जी', 'ji'][s.lang],
+      product: s.product || ['building materials', 'निर्माण सामग्री', 'building material'][s.lang],
+      quantity: s.qty,
+      // A local estimate is not a written quotation, so never expose its amount.
+      amount: estimate ? undefined : s.quote?.total / 100,
+      message: d.message,
+    }
+  }
   function configured(s, d) {
     const cfg = JSON.parse(env.TEMPLATES || '{}')[d.strategy + '_' + s.lang + '_' + (s.count + 1)]
-    return !!(cfg?.approved === true && cfg.name && cfg.variables && Object.keys(cfg.variables).length)
+    return !!(cfg?.approved === true && cfg.name && cfg.variables && Object.keys(cfg.variables).length &&
+      Object.values(cfg.variables).every((v) => values(s, d)[v]))
   }
   return { sync, latest, history, lookup, check, send, configured, ready, templates }
 }
