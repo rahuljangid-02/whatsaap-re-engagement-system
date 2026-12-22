@@ -49,7 +49,7 @@ function collect(s, text, details = {}, profile = {}, allowFreeText=true) {
     s.missing?.length &&
     !/^(?:.*\b(?:bags?|kg|boxes|quote|quotation)\b.*|[0-9]+)$/i.test(text) &&
     !Object.keys(input).length &&
-    !/[:=]|^(yes|no|confirm order|edit|quote|quotation|skip|order|approve|pickup|delivery|business|individual)$/i.test(
+    !/[:=]|^(yes|no|confirm order|edit|quote|quotation|skip|order|approve|pickup|delivery|business|individual|personal)$/i.test(
       text,
     )
   )
@@ -59,7 +59,7 @@ function collect(s, text, details = {}, profile = {}, allowFreeText=true) {
   if (/पिकअप/.test(text)) d.fulfilment = 'pickup'
   if (/डिलीवरी/.test(text)) d.fulfilment = 'delivery'
   if (/\b(business|company)\b/i.test(text)) d.billing_type = 'business'
-  if (/\bindividual\b/i.test(text)) d.billing_type = 'individual'
+  if (/\b(individual|personal)\b/i.test(text)) d.billing_type = 'individual'
   if (/\b(delivery|pickup)\b/i.test(text))
     d.fulfilment = text.match(/\b(delivery|pickup)\b/i)[0].toLowerCase()
   if (/\b(gst billing|gstin)\b/i.test(text)) d.gst_requested = true
@@ -161,6 +161,11 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
       unit: s.unit === 'Kg' ? 'kg' : s.unit === 'Box' ? 'boxes' : s.unit?.toLowerCase() + 's',
       product: s.product,
     })
+    if(keys[0]==='quantity' && p && !s.qty){
+      const rate='₹'+p.unit_price+'/'+p.unit.toLowerCase()
+      const minimum=p.min_order_qty+' '+p.unit.toLowerCase()+(p.unit==='Kg'?'':p.unit==='Box'?'es':'s')
+      return [p.product_name, ['Indicative price','अनुमानित भाव','Indicative rate'][s.lang]+' '+rate, ['Minimum order','न्यूनतम ऑर्डर','Minimum order'][s.lang]+' '+minimum].join(' · ')+'\n'+s.question
+    }
     return s.question
   }
   s.wantQuote ||= /\b(quote|quotation|written price)\b|कोटेशन/i.test(text) || x.intent === 'QUOTE_REQUEST'

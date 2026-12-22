@@ -15,7 +15,7 @@ function describe(s, now) {
   if (s.order)
     return item + ' · ' + say(s, 'Confirmed order', 'पक्का ऑर्डर', 'Confirmed order') + ' ' + s.order
   if (s.phase === 'QUOTATION_FAILED')
-    return item + ' · ' + say(s, 'Quote not saved', 'कोटेशन सेव नहीं हुआ', 'Quote save nahi hua')
+    return item + (s.estimate?' · ₹'+s.estimate.toLocaleString('en-IN')+' · ':' · ') + say(s, 'Quote not saved', 'कोटेशन सेव नहीं हुआ', 'Quote save nahi hua')
   if (s.quote)
     return (
       item +
@@ -30,6 +30,7 @@ function describe(s, now) {
       ' ' +
       s.quote.id
     )
+  if (s.wantQuote && s.missing?.includes('quantity'))return item+' · '+say(s,'Quotation requested · Quantity needed','कोटेशन चाहिए · मात्रा बाकी','Quotation requested · Quantity chahiye')
   if (s.missing?.includes('quantity'))
     return item + ' · ' + say(s, 'Quantity needed', 'मात्रा चाहिए', 'Quantity chahiye')
   return (
@@ -44,10 +45,11 @@ function describe(s, now) {
 }
 function choices(s, products) {
   if (s.status === 'OPT_OUT' || s.approval || s.manual || s.takeover) return []
+  if (s.confirmQty) return ['Yes','Change quantity']
   if (s.voice) return ['Cancel callback']
   if (s.selecting) return s.selecting
   if (s.conversationClosed || s.order || s.stage === 'LOST') return ['My enquiries', 'New enquiry']
-  if (s.phase === 'QUOTATION_FAILED') return ['Retry check', 'Team help']
+  if (s.phase === 'QUOTATION_FAILED') return ['Retry check', 'Edit', 'Team help']
   if (s.missing?.length)
     return (
       {
@@ -157,7 +159,10 @@ function plan(mem, s, x, text, products, now) {
     'कौन सा सामान चुनेंगे?',
     'Kaunsa material continue karein?',
   )
-  const pick = (names = list) => ({ reply: ask + ' ' + names.join(' · '), selecting: names })
+  const pick = (names = list) => {
+    const options=names.length===2 && items.length===2 && list.every(name=>names.includes(name)) ? [...names,'Both'] : names
+    return {reply:ask+' '+options.join(' · '),selecting:options}
+  }
   if (['STOP', 'DECLINE', 'HUMAN'].includes(x.intent) || s?.approval || s?.takeover) return {}
   if (x.intent === 'NO_REMINDERS')
     return {
@@ -201,9 +206,9 @@ function plan(mem, s, x, text, products, now) {
       closed: true,
       reply: say(
         s,
-        'Okay, I’ll leave your existing requests unchanged.',
+        'Your enquiries are unchanged. Message us anytime to continue. Thank you for contacting Matrix Co.!',
         'ठीक है, आपकी पिछली पूछताछ में कोई बदलाव नहीं किया।',
-        'Theek hai, aapki enquiry mein koi change nahi kiya.',
+        'Theek hai, aapki enquiry unchanged hai. Jab bhi continue karna ho, message kar dijiye. Thank you for contacting Matrix Co.!',
       ),
     }
   }
@@ -261,7 +266,7 @@ function plan(mem, s, x, text, products, now) {
           ),
         ]
     return {
-      reply: [...lines, ...items.map((t) => describe(t, now)), items.length ? ask : '']
+      reply: [...lines, ...items.map((t) => describe({...t,lang:s?.lang}, now)), items.length ? ask : '']
         .filter(Boolean)
         .join('\n'),
       selecting: list.length ? list : ['New enquiry'],
@@ -273,7 +278,7 @@ function plan(mem, s, x, text, products, now) {
     return {
       reply: [
         say(s, 'Welcome back', 'फिर से स्वागत है', 'Welcome back') + (name ? ', ' + name : '') + '!',
-        describe(last, now),
+        describe({...last,lang:s?.lang}, now),
         items.length
           ? say(
               s,
@@ -296,6 +301,12 @@ function plan(mem, s, x, text, products, now) {
   if (/^team help$/i.test(text)) {
     x.intent = 'HUMAN'
     return {}
+  }
+  if(s?.confirmQty && /^change quantity$/i.test(text))s.wantQuote=true
+  if(s?.confirmQty && yes.test(text)){
+    x.product=products.find(p=>p.product_id===s.confirmQty.pid)
+    x.intent='QUOTE_REQUEST'
+    x.qty=s.confirmQty.qty
   }
   const both = /^(?:both|all|dono|दोनों)$/i.test(text)
   const multiple =
@@ -341,6 +352,10 @@ function plan(mem, s, x, text, products, now) {
     x.intent = 'ENQUIRY'
   }
   const target = items.find((t) => t.pid === x.product?.product_id)
+  if(target?.qty && !target.quote && !x.qty && multiple.length===1 && x.intent==='QUOTE_REQUEST' && !target.missing?.includes('quantity')){
+    const line=target.product+' · '+target.qty+' '+target.unit.toLowerCase()+(target.unit==='Kg'?'':target.unit==='Box'?'es':'s')
+    return {resume:target.id!==s?.id?target:null,confirmQty:{pid:target.pid,qty:target.qty},reply:line+'\n'+say(s,'Use the same quantity for your quotation?','इसी मात्रा का कोटेशन बनाएं?','Isi quantity ka quotation banau?')}
+  }
   return { resume: target && target.id !== s?.id ? target : null, more: multiple.slice(1) }
 }
 function park(run, mem, s, more, now) {

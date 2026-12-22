@@ -226,6 +226,8 @@ function build(path, dir, env, call, clock = Date.now) {
       }
     }
     if (staged) {
+      if(/\b(chaiye|chahiye|mujhe|bhejdo|bhej do|haan|nahi|kya|batao|kitna|karna|karo|hai|tha|ki quotation)\b/i.test(text))x.lang=2
+      else if(/\b(i|my|please|could|would|what|where|which|want|need|send|show|previous|last|about|how|can|give|english|thank|personal)\b/i.test(text))x.lang=0
       if(conversation.greeting.test(text))x.intent='GREETING'
       if(/^no (?:more )?(?:reminders?|follow[- ]?ups?)[.!]?$/i.test(text))x.intent='NO_REMINDERS'
       if(/^close enquiry$/i.test(text))x.intent='DECLINE'
@@ -325,6 +327,7 @@ function build(path, dir, env, call, clock = Date.now) {
     if (s?.status === 'OPT_OUT') return { status: 'OPT_OUT' }
     const memory=staged?conversation.read(all,phone):null
     if(staged && !s?.pid)memory.hints=s?.hints || conversation.mentions((history||[]).filter(m=>m.at<at),products,fields,now)
+    if(staged && s && x.lang!=null)s.lang=x.lang
     const context=staged?conversation.plan(memory,s,x,text,products,now):{}
     if (s && terminal(s) && !x.product && x.intent !== 'STOP' && !context.reply)
       return { stage: s.stage, order_id: s.order, message: s.reply }
@@ -345,7 +348,7 @@ function build(path, dir, env, call, clock = Date.now) {
     }
     if (s && terminal(s) && x.intent === 'STOP') s.reorder = false
     if (staged && s?.approval && !['STOP','DECLINE'].includes(x.intent)) return {stage:s.stage,message:s.reply}
-    const fresh = !s || (!context.reply && (terminal(s) || (x.product && s.pid && s.pid !== x.product.product_id)))
+    const fresh = !s || !!context.resume || (!context.reply && (terminal(s) || (x.product && s.pid && s.pid !== x.product.product_id)))
     if (fresh)
       s = {
         id: uuid(),
@@ -383,6 +386,7 @@ function build(path, dir, env, call, clock = Date.now) {
         if(context.more?.length && /\b(?:quote|quotation)\b|कोटेशन/i.test(text))s.wantQuote=true
         conversation.park(run,memory,s,context.more,now)
         s.hints=!s.pid && !x.product && !context.closed ? memory.hints : undefined
+        s.confirmQty=context.confirmQty
         s.selecting=context.selecting
         s.conversationClosed=!!context.closed
         if(context.reply){x.qty=0; if(!context.keepReview)s.review=null; if(!context.keepReview)s.reason=null;s.status=terminal(s)?s.status:'NOT_REQUIRED'}
@@ -535,12 +539,13 @@ function build(path, dir, env, call, clock = Date.now) {
           s.stage='QUALIFIED'
           s.quote=s.review=null
           s.reason='INCOMPLETE'
-          s.reply=s.question=require('./journey').copy(s,'quote_failure')
+          s.question=require('./journey').copy(s,'quote_failure')
+          s.reply=[s.question,conversation.describe(s,now),s.details.destination_city||s.city].filter(Boolean).join('\n')
         }
       }
       if(staged){
         if(context.more?.length)s.reply+='\n'+require('./journey').copy(s,'also',{items:context.more.map(t=>t.product.product_name).join(', ')})
-        s.lastQuestion=s.selecting?'SELECT_PRODUCT':s.conversationClosed?'CLOSED':s.missing?.[0]||s.phase||s.stage
+        s.lastQuestion=s.confirmQty?'CONFIRM_QUANTITY':s.selecting?'SELECT_PRODUCT':s.conversationClosed?'CLOSED':s.missing?.[0]||s.phase||s.stage
       }
       if (!context.reply && s.stage === 'NEGOTIATING') s.status = 'NEGOTIATING'
       else if (s.status === 'NEGOTIATING') s.status = 'NOT_REQUIRED'
