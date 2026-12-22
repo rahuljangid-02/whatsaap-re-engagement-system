@@ -32,3 +32,13 @@ For rollback, stop only the matrix-next Compose project. Back up its database be
 With the isolated Compose project running, use `node recovery/import-preview.js` on initial setup. This imports local-only credentials and replaces the three matching Matrix workflows in the preview instance. It publishes inbound and decision webhooks. Keep the scheduler inactive because the preview server already runs the timer. Wait until the import exits and /healthz/readiness returns ok.
 
 Run `node recovery/webhook-test.js` to exercise the loopback webhook using synthetic contact +12025550139. This saves one quotation and closes the synthetic enquiry. The preview secret stays in the ignored .env. Never expose the editor or preview webhook to the internet. Production requires separate provider credentials and a verified sender.
+
+## Selecting materials
+
+The isolated chat lets a buyer tick several materials, submit them together, and switch between unfinished enquiries by name. Prices, approval and orders stay separate for each material. Text like "Cement and PVC Pipe" works without a form. Use My enquiries to resume an item. Only a quantity question expects a numeric quantity. Never use a number as a menu, approval or order command.
+
+For WhatsApp, import sales/product-picker.flow.json into the Meta Flow editor for the connected number. Validate and publish it there, then choose the published form in a Kipps WhatsApp Flow message node. Capture the response in flow_response. The built-in multi-select input instead requires typed numbers. A plain AI message only supports named replies. Keep this fallback until the form response is verifiably routed to workflow 12.
+
+The parser accepts the original JSON message containing materials as a list of catalog IDs and an optional flow_token. It rejects unknown product IDs and extra fields. Check that Kipps exposes this exact text, the sender, message ID and timestamp in both the incoming event and conversation history before switching. Never synthesize message identity or silently replace the original message with a transform. If Kipps exposes a different format, use named text pending a verified adapter.
+
+Run node recovery/dashboard-test.js with jsdom 26 available on NODE_PATH for the isolated UI smoke test. This uses an in-memory database with no external network.

@@ -53,7 +53,7 @@ function fields(s) {
     last_message: s.message,
     objection: ['PRICE_HIGH', 'DISCOUNT'].includes(s.reason) ? s.reason : '',
     customer_intent: s.intent,
-    whatsapp_consent: s.details && !s.consent && s.status!=='OPT_OUT' ? undefined : s.consent,
+    whatsapp_consent: s.details && !s.consent && !s.remindersDeclined && s.status!=='OPT_OUT' ? undefined : s.consent,
     reengagement_status: s.status,
     negotiation_attempts: s.tries,
     requested_discount: s.requested || 0,

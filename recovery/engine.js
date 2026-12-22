@@ -179,9 +179,10 @@ function build(path, dir, env, call, clock = Date.now) {
     // Neither a sales payload nor a text match against a fixed phone identifies the caller.
     if (sync && !verified && !body.phone) throw Error('identity')
     const phone = normalize(body.phone),
-      text = body.text?.trim(),
+      original = body.text?.trim(),
       at = timestamp(body.timestamp),
       now = clock()
+    let text = original
     if (
       !text ||
       text.length > 1200 ||
@@ -208,8 +209,9 @@ function build(path, dir, env, call, clock = Date.now) {
     if (s && at <= s.inbound) return { ignored: true }
     if (sync && now - at > 300000 && !['STOP', 'DECLINE'].includes(parse(text, products).intent))
       return { ignored: true }
-    const x = interpret(text, products, s, observed ? body.context : env.STAGED_SALES==='true' ? 'chat' : s?.count ? 'actions' : null)
     const staged = env.STAGED_SALES === 'true' && !observed && !s?.observed
+    if (staged) text=conversation.materialText(text,products)
+    const x = interpret(text, products, s, observed ? body.context : staged ? 'chat' : s?.count ? 'actions' : null)
     if (staged && s?.phase==='QUOTE_SAVED' && s.quote && sync && !['STOP','DECLINE'].includes(x.intent)) {
       const history=await cms.history(phone)
       const index=history.findIndex(m=>m.id===body.event_id)
@@ -440,7 +442,7 @@ function build(path, dir, env, call, clock = Date.now) {
         replyAt: null,
         activity: now,
         intent: x.intent,
-        message: text,
+        message: original,
         count: 0,
         due: null,
         strategy: null,
@@ -483,7 +485,7 @@ function build(path, dir, env, call, clock = Date.now) {
       }
       const previous = s.quote?.id
       s.reply = context.reply || (staged
-        ? require('./journey').processTurn(s,x,p,stock(s.pid || ''),now,ops,body,profile)
+        ? require('./journey').processTurn(s,x,p,stock(s.pid || ''),now,ops,{...body,text},profile)
         : respond(s, x, p, stock(s.pid || ''), now, ops))
 
       if(staged)s.permissionPrompt=false

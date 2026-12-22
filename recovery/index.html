@@ -82,6 +82,16 @@
     button:hover {
       background: #134238;
     }
+    #simControls { margin:0; border:0; padding:0; min-width:0 }
+    #materials, #actions, #try { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+    #materials label, #actions button { display:flex; align-items:center; gap:6px; border:1px solid #91b5aa; border-radius:18px; padding:7px 12px; background:white; color:#144b40; cursor:pointer }
+    #materials input { accent-color:#126552; width:16px; height:16px }
+    #materials label:has(:checked), #actions button:hover { background:#d8edb4; border-color:#126552 }
+    #turn { flex:1 1 230px; min-width:0 }
+    #answer { max-height:360px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
+    #answer p { width:fit-content; max-width:88%; padding:10px 14px; border-radius:12px; background:#f1f4ee }
+    #answer p:nth-child(odd) { margin-left:auto; background:#d8edb4 }
+    button:disabled { opacity:.55; cursor:default }
     table {
       width: 100%;
       text-align: left;
@@ -263,8 +273,15 @@
       <section id="sim" hidden>
           <h2>Test chat · isolated inventory</h2>
           <p>Use synthetic details. Confirming an order changes preview stock.</p>
+          <fieldset id="simControls">
+            <legend>Choose one or more materials</legend>
+            <div id="materials"></div>
+            <button type="button" id="choose" disabled>Choose materials</button>
+            <div id="answer" role="log" aria-label="Test conversation"></div>
+            <p id="progress" role="status"></p>
+            <div id="actions" role="group" aria-label="Suggested replies"></div>
           <form id="try"><input id="turn" required maxlength="1200" aria-label="Test customer message" placeholder="Quote for 100 bags cement"><button>Send locally</button></form>
-          <p id="progress"></p><pre id="answer" style="white-space:pre-wrap"></pre>
+          </fieldset>
         </section>
         <section><h2>Saved quotations</h2>
           <select id="documents" aria-label="Recent quotation"></select>

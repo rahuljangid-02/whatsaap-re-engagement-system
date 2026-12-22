@@ -30,7 +30,16 @@ function classify(c, contact, now, env, products, journey) {
     f.order_id ||
     ['STOPPED', 'RECOVERED'].includes(f.reengagement_status)
   )
-    return stop('Closed or opted out')
+    return {
+      ...stop('Closed or opted out'),
+      blockers: [
+        ['LOST','ORDER_CONFIRMED'].includes(stage) && stage,
+        ['STOPPED','OPT_OUT','RECOVERED'].includes(f.reengagement_status) && f.reengagement_status,
+        f.order_id && 'Order recorded',
+        !consent && 'No recorded reminder consent',
+        summary.manual && 'Manual chat',
+      ].filter(Boolean),
+    }
   if (yes(f.human_approval_required) || stage === 'APPROVAL_PENDING') return stop('Awaiting staff')
   if (summary.manual) return stop('Manual chat')
   if (!buyer || !Number.isFinite(buyer.at) || typeof buyer.content !== 'string' || !buyer.content.trim())

@@ -28,6 +28,28 @@ async function send(text, who = phone) {
   return r
 }
 async function test() {
+  const { classify } = require('./monitor')
+  const blocked = classify(
+    { phone_number: phone, manual_reply_enabled: false, messages: [] },
+    { custom_fields: { sales_stage: 'LOST', reengagement_status: 'STOPPED' } },
+    now,
+    {},
+    [],
+  )
+  assert.deepEqual(blocked.blockers, ['LOST', 'STOPPED', 'No recorded reminder consent'])
+  const flow = require('../sales/product-picker.flow.json')
+  const choices = flow.screens[0].layout.children[0].children[1]
+  assert.deepEqual(
+    choices['data-source'],
+    app.stats().catalog.map((p) => ({ id: p.id, title: p.product })),
+  )
+  const picker = '+12025550156'
+  const form = await send(JSON.stringify({ materials: ['P006', 'P001', 'P009', 'P001'] }), picker)
+  assert.equal(app.active(picker).product, 'White Cement')
+  assert.deepEqual(form.otherItems.sort(), ['Cement', 'PVC Pipe'])
+  assert.equal(form.missing[0], 'quantity')
+  await assert.rejects(send('{"materials":["P001","INVALID"]}', picker), /unknown material/)
+  assert.equal(app.active(picker).product, 'White Cement')
   const steel = await send('1000 kg TMT Steel')
   assert.equal(steel.phase, 'ESTIMATE')
   assert.ok((await send('Hyy')).message.includes('1000'))

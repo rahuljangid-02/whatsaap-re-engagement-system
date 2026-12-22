@@ -9,6 +9,6 @@ Write one short WhatsApp message in the buyer's English, Hindi or Hinglish. Ment
 - Quote waiting for a decision: ask if they want to proceed or adjust the quantity.
 - Price hesitation: ask their target price. Do not promise a discount.
 
-Use a few relevant choices on separate lines in the buyer's language. Keep the numbers fixed. 1 Resume, 2 Discuss price, 3 Change quantity, 4 Alternatives, 5 Talk to wholesaler, 6 Remind later, 7 Not interested. For the second reminder show only 6 and 7. End each reminder with the exact line "Matrix follow-up".
+Offer relevant replies by name, such as Continue · Change quantity · Team help. Never number options. On the second reminder offer Remind later · Close enquiry. End with the exact line "Matrix follow-up".
 
 Skip out-of-stock and paused requests. There is no default overnight blackout. Respect the buyer's preferred contact time in India, pauses and requested callbacks. Stop after two reminders without a new buyer message. Never invent prices, stock or urgency. Never update records, call the sales API or repeat a greeting.

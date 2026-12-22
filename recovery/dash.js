@@ -33,7 +33,8 @@ async function refresh() {
   try {
     data = await api('stats')
     const d = data
-    $('sim').hidden=!d.simulator
+    $('sim').hidden = !d.simulator
+    if (d.simulator) materialPicker(d.catalog)
     const selected=$('documents').value
     $('documents').replaceChildren(...(d.documents||[]).map(q=>new Option(q.id,q.id)))
     if(d.documents?.some(q=>q.id===selected)) $('documents').value=selected
@@ -104,7 +105,7 @@ async function refresh() {
           india(item.lastInbound),
           item.stage || 'Unrecorded',
           item.consent ? 'Yes' : 'Not verified',
-          item.reason,
+          [item.reason,...(item.blockers || [])].join(' · '),
           item.delivery || '—',
         ])
           tr.append(el('td', value))
@@ -371,15 +372,80 @@ $('stockForm').onsubmit = async (e) => {
   }
 }
 
-$('try').onsubmit=async e=>{
-  e.preventDefault()
+let busy = false
+function materialPicker(catalog) {
+  if ($('materials').childElementCount) return
+  for (const { product, id } of catalog) {
+    const label = el('label', '')
+    const input = el('input', '')
+    input.type = 'checkbox'
+    input.name = 'material'
+    input.value = product
+    input.id = 'material-' + id
+    label.append(input, document.createTextNode(product))
+    $('materials').append(label)
+  }
+}
+function selectedMaterials() {
+  return Array.from($('materials').querySelectorAll('input:checked'), input => input.value)
+}
+function updatePicker() {
+  const n = selectedMaterials().length
+  $('choose').disabled = busy || !n
+  $('choose').textContent = n ? 'Continue with ' + n + (n === 1 ? ' material' : ' materials') : 'Choose materials'
+}
+$('materials').onchange = updatePicker
+$('choose').onclick = () => {
+  const names = selectedMaterials()
+  if (names.length) sendTurn(names.join(', '), true)
+}
+function showActions(r) {
+  const group = $('actions')
+  group.replaceChildren()
+  const actions = new Set([...(r.choices || []), ...(r.otherItems || [])])
+  if (r.permissionRequested) {
+    actions.add('Reminders yes')
+    actions.add('No reminders')
+  }
+  if (r.status !== 'OPT_OUT') actions.add('My enquiries')
+  for (const label of actions) {
+    const button = el('button', label)
+    button.type = 'button'
+    button.onclick = () => sendTurn(label)
+    group.append(button)
+  }
+}
+async function sendTurn(text, picked = false) {
+  if (busy || !text.trim()) return
+  if (/^confirm order$/i.test(text.trim()) && !window.confirm('Confirm this test order and deduct preview stock?')) return
+  busy = true
+  $('simControls').disabled = true
   try {
-    const r=await api('simulate',{text:$('turn').value})
-    $('progress').textContent=[r.phase||r.stage,r.missing?.join(', '),r.next].filter(Boolean).join(' · ')
-    $('answer').textContent=r.message || r.status
-    $('turn').value=''
+    const r = await api('simulate', {text})
+    $('progress').textContent = [
+      r.conversationClosed ? 'Chat closed' : r.phase || r.stage,
+      r.missing?.length && !r.conversationClosed ? 'Waiting for ' + r.missing[0].replaceAll('_', ' ') : '',
+      r.next ? 'Next preview ' + new Date(r.next).toLocaleString() : '',
+    ].filter(Boolean).join(' · ')
+    const log = $('answer')
+    log.append(el('p','You · ' + text),el('p',r.message || r.status || 'No reply'))
+    while (log.childElementCount > 40) log.firstChild.remove()
+    log.scrollTop = log.scrollHeight
+    showActions(r)
+    if (picked) for (const input of $('materials').querySelectorAll('input')) input.checked = false
+    if ($('turn').value === text) $('turn').value=''
     await refresh()
-  } catch(err){$('answer').textContent=err.message}
+  } catch (err) {
+    $('alert').textContent = err.message
+  } finally {
+    busy = false
+    $('simControls').disabled = false
+    updatePicker()
+  }
+}
+$('try').onsubmit = e => {
+  e.preventDefault()
+  sendTurn($('turn').value)
 }
 $('printQuote').onclick=async ()=>{
   try{

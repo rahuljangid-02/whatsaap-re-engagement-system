@@ -1,0 +1,85 @@
+{
+  "version": "7.1",
+  "screens": [
+    {
+      "id": "MATERIALS",
+      "title": "Choose materials",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "enquiry",
+            "children": [
+              {
+                "type": "TextBody",
+                "text": "Select one or more materials. We’ll check the quantity for each item separately."
+              },
+              {
+                "type": "CheckboxGroup",
+                "name": "materials",
+                "label": "Materials",
+                "required": true,
+                "min-selected-items": 1,
+                "data-source": [
+                  {
+                    "id": "P001",
+                    "title": "Cement"
+                  },
+                  {
+                    "id": "P002",
+                    "title": "TMT Steel"
+                  },
+                  {
+                    "id": "P003",
+                    "title": "Wall Paint"
+                  },
+                  {
+                    "id": "P004",
+                    "title": "Red Bricks"
+                  },
+                  {
+                    "id": "P005",
+                    "title": "River Sand"
+                  },
+                  {
+                    "id": "P006",
+                    "title": "White Cement"
+                  },
+                  {
+                    "id": "P007",
+                    "title": "Concrete Blocks"
+                  },
+                  {
+                    "id": "P008",
+                    "title": "Wall Putty"
+                  },
+                  {
+                    "id": "P009",
+                    "title": "PVC Pipe"
+                  },
+                  {
+                    "id": "P010",
+                    "title": "Ceramic Tiles"
+                  }
+                ]
+              },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "materials": "${form.materials}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

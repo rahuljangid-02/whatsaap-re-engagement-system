@@ -79,6 +79,32 @@ function read(all, phone) {
   ).map((r) => JSON.parse(r.state))
   return { items: records.filter(open), recent, orders }
 }
+// Only interpret catalog IDs from the verified, unmodified form reply.
+function materialText(text, products) {
+  if (!text.startsWith('{')) return text
+  let response
+  try {
+    response = JSON.parse(text)
+  } catch {
+    throw Error('invalid product selection')
+  }
+  const ids = response?.materials
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > products.length ||
+    Object.keys(response).some((key) => !['materials', 'flow_token'].includes(key))
+  ) {
+    throw Error('invalid product selection')
+  }
+  return [...new Set(ids)]
+    .map((id) => {
+      const product = products.find((p) => p.product_id === id)
+      if (!product) throw Error('unknown material')
+      return product.product_name
+    })
+    .join(', ')
+}
 function selections(text, products) {
   const pieces = text.split(/\s*(?:,|;|\+|&|\band\b|\baur\b|और|\n)\s*/i)
   const found = new Map()
@@ -281,4 +307,4 @@ function park(run, mem, s, more, now) {
     run('INSERT INTO journeys VALUES(?,?,0,?,0)', other.id, s.phone, JSON.stringify(other))
   }
 }
-module.exports = { read, plan, park, choices, describe, greeting }
+module.exports = { materialText, read, plan, park, choices, describe, greeting }
