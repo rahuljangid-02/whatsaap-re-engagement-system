@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "base": "https://sdtsjsgx-15681.inc1.devtunnels.ms/webhook/",
+  "headers": ["Content-Type: application/json", "X-Kipps-Secret"],
+  "functions": {
+    "get_price_and_stock": {"required":{"product":"string","quantity":"integer"}},
+    "prepare_quotation": {"required":{"product":"string","quantity":"integer","billing_name":"string","city":"string"},"optional":{"gstin":"string"}},
+    "confirm_quotation": {"required":{"approval_id":"string","confirmation":"string"}}
+  }
+}
