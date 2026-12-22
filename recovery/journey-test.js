@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict')
 const { build } = require('./engine')
-let now = Date.parse('2026-12-19T05:00:00Z')
+let now = Date.parse('2026-12-19T18:30:00Z')
 const app = build(
   ':memory:',
   process.env.MATRIX_FIXTURES || __dirname + '/../data',
-  { STAGED_SALES: 'true', MODE: 'demo', QUIET_START: 20, QUIET_END: 9 },
+  { STAGED_SALES: 'true', MODE: 'demo', QUIET_START: 24, QUIET_END: 0 },
   () => {
     throw Error('external')
   },
