@@ -75,7 +75,7 @@ function choices(s) {
 }
 function menu(s) {
   return choices(s)
-    .map(([n, , ...labels]) => n + '. ' + labels[s.lang])
+    .map(([, , ...labels]) => labels[s.lang])
     .join('\n')
 }
 function interpret(text, products, s, context) {
@@ -372,6 +372,21 @@ function draft(s) {
       'आगे बढ़ें, कॉल लें या पूछताछ बंद करें?',
       'Aage badhein, callback lein ya enquiry band karein?',
     ][s.lang]
+  if (s.details && s.product) {
+    const render = require('./journey').copy
+    const missing = s.missing?.[0]
+    const unit = s.unit?.toLowerCase() || ''
+    const suffix = unit==='kg'||s.qty===1?'':unit==='box'?'es':'s'
+    const quantity = s.qty && missing!=='quantity'?s.qty+' '+unit+suffix:''
+    const product = [s.product, quantity].filter(Boolean).join(' · ')
+    if(s.phase==='ESTIMATE')question=render(s,'estimate_followup')
+    if(missing==='quantity')question=render(s,'quantity_followup')
+    if(['delivery_address','pincode','gstin'].includes(missing))question=render(s,'details_followup')
+    return {
+      message: render(s,s.count?'followup_last':'followup_first',{product,next_question:question}),
+      strategy: s.count?'RESUME_ENQUIRY':row[3],
+    }
+  }
   const context = [
     s.name || s.greeting,
     s.qty || '',
@@ -381,7 +396,7 @@ function draft(s) {
     .filter(Boolean)
     .join(' · ')
   return {
-    message: s.details && s.product ? require('./journey').copy(s,s.count?'followup_last':'followup_first',{product:[s.product,s.qty&&s.missing?.[0]!=='quantity'?s.qty+' '+s.unit:''].filter(Boolean).join(' · '),next_question:question}) : [context, question, menu(s)].filter(Boolean).join('\n'),
+    message: [context, question, menu(s)].filter(Boolean).join('\n'),
     strategy: s.count ? 'RESUME_ENQUIRY' : row[3],
   }
 }

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "scope": "Proposed single-item workflow. Evaluate gates in order for the requested action. Stop at the first unmet gate. Do not force quote collection for price enquiries.",
+  "version": 2,
+  "scope": "One active enquiry per sender. Save each selected material separately and resume it by name. Only the current item can have a reminder timer. Evaluate gates in order and ask only for the first missing field.",
   "sources": {
     "trusted": [
       "sender_id",
@@ -205,7 +205,10 @@
     "APPROVAL_PENDING": "Wait for a manager decision. Never infer approval.",
     "EXPIRED": "Refresh stock and price, then review again.",
     "HUMAN_REVIEW": "Pause automation until released by staff.",
-    "CANCELLED": "Close enquiry and cancel timers."
+    "CANCELLED": "Close enquiry and cancel timers.",
+    "QUOTATION_FAILED": "Keep verified details, clear approval and offer Retry check or Team help. A failed write never issues a quote.",
+    "CHAT_CLOSED": "Pause the conversation and cancel its timer. Preserve the underlying enquiry unless the buyer explicitly cancels it.",
+    "CALLBACK_REQUESTED": "Pause chat reminders. Ask for the requested time and require staff approval before a voice call."
   },
   "followup": {
     "separateFromSalesStage": true,
@@ -221,6 +224,7 @@
     ],
     "eligibleStages": [
       "COLLECTING_ITEM",
+      "ESTIMATE",
       "QUOTE_DETAILS",
       "REVIEW_PENDING",
       "QUOTATION_SENT",
@@ -230,7 +234,7 @@
       "explicit permission",
       "one sender",
       "latest agent question unanswered",
-      "within contact hours",
+      "honor buyer timing preferences and configured hours",
       "open enquiry",
       "no staff takeover or pending approval"
     ],
@@ -257,8 +261,8 @@
     "review": "Matrix co. | Review your details\n{{summary}}\nCreate quote · Edit · Cancel",
     "quotation": "Matrix co. | Quotation {{quote_id}}\nIssued: {{issued_ist}}\n{{summary}}\nValid until: {{expiry_ist}}\nReply Order to request an order, Edit to revise or Cancel to close.",
     "permission": "{{whatsapp_consent_question}}",
-    "followup_first": "Are you still interested in {{product}}? {{next_question}}\nReply STOP to opt out.\nMatrix follow-up",
-    "followup_last": "Would you like a reminder later or should I close this enquiry?\nMatrix follow-up",
+    "followup_first": "{{product}}\n{{next_question}}\nReply STOP to opt out.\nMatrix follow-up",
+    "followup_last": "{{product}}\nWould you like a reminder later or should I close this enquiry?\nMatrix follow-up",
     "order_pending": "We received your order request for {{quote_id}}. Our team will verify it before confirming.",
     "confirmed": "Thank you, {{billing_name}}. Order {{order_id}} is confirmed for {{quantity}} {{unit}} of {{product}}.",
     "closed": "I have closed this enquiry. Thank you for contacting Matrix co.",
@@ -269,7 +273,10 @@
     "review_question": "Ready to create your quotation? Create quote or Edit.",
     "welcome": "Welcome to Matrix co. Which material do you need?",
     "quote_failure": "I could not save this quote. Retry check or Team help?",
-    "also": "Also saved for review: {{items}}. Continue by product name."
+    "also": "Also saved for review: {{items}}. Continue by product name.",
+    "estimate_followup": "Would you like a written quotation?",
+    "details_followup": "Would you like to finish the billing details for your quotation?",
+    "quantity_followup": "What quantity do you need?"
   },
   "translations": {
     "1": {
@@ -292,13 +299,16 @@
       "review_question": "कोटेशन बनाएं या बदलें?",
       "edit": "कौन सी जानकारी बदलनी है?",
       "whatsapp_consent": "क्या इस पूछताछ के लिए दो रिमाइंडर भेज सकते हैं? अनुमति के लिए हाँ रिमाइंडर लिखें।",
-      "followup_first": "{{product}} के बारे में आगे बढ़ें? {{next_question}}\nरोकने के लिए STOP लिखें।\nMatrix follow-up",
-      "followup_last": "बाद में याद दिलाएं या पूछताछ बंद करें?\nMatrix follow-up",
+      "followup_first": "{{product}}\n{{next_question}}\nरोकने के लिए STOP लिखें।\nMatrix follow-up",
+      "followup_last": "{{product}}\nबाद में याद दिलाएं या पूछताछ बंद करें?\nMatrix follow-up",
       "confirmed": "धन्यवाद {{billing_name}}। आपका ऑर्डर {{order_id}} पक्का है। {{product}} · {{quantity}} {{unit}}।",
       "closed": "पूछताछ बंद कर दी गई है। धन्यवाद।",
       "opt_out": "रिमाइंडर रोक दिए गए हैं।",
       "quote_failure": "कोटेशन सेव नहीं हुआ। दोबारा जाँचें या टीम की मदद लें?",
-      "also": "इनकी भी पूछताछ दर्ज हुई: {{items}}। नाम से चुनें।"
+      "also": "इनकी भी पूछताछ दर्ज हुई: {{items}}। नाम से चुनें।",
+      "estimate_followup": "क्या आप लिखित कोटेशन चाहेंगे?",
+      "details_followup": "क्या आप कोटेशन के लिए बाकी जानकारी देना चाहेंगे?",
+      "quantity_followup": "कितनी मात्रा चाहिए?"
     },
     "2": {
       "welcome": "Matrix co. mein swagat hai. Kaunsa material chahiye?",
@@ -320,13 +330,16 @@
       "review_question": "Quotation banayein ya badlein?",
       "edit": "Kya badalna hai?",
       "whatsapp_consent": "Kya do reminders bhej sakte hain? Permission ke liye Reminders yes likhein.",
-      "followup_first": "{{product}} ki enquiry continue karein? {{next_question}}\nRokne ke liye STOP likhein.\nMatrix follow-up",
-      "followup_last": "Baad mein yaad dilayein ya enquiry band karein?\nMatrix follow-up",
+      "followup_first": "{{product}}\n{{next_question}}\nRokne ke liye STOP likhein.\nMatrix follow-up",
+      "followup_last": "{{product}}\nBaad mein yaad dilayein ya enquiry band karein?\nMatrix follow-up",
       "confirmed": "Shukriya {{billing_name}}. Order {{order_id}} confirm ho gaya. {{quantity}} {{unit}} {{product}}.",
       "closed": "Enquiry band kar di hai. Shukriya!",
       "opt_out": "Reminders rok diye hain.",
       "quote_failure": "Quote save nahi hua. Retry check ya Team help?",
-      "also": "Ye bhi list mein hain: {{items}}. Naam se chunein."
+      "also": "Ye bhi list mein hain: {{items}}. Naam se chunein.",
+      "estimate_followup": "Written quotation chahiye?",
+      "details_followup": "Quotation ki baaki details complete karein?",
+      "quantity_followup": "Kitni quantity chahiye?"
     }
   }
 }

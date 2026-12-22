@@ -187,7 +187,12 @@ async function refresh() {
             label(s.phase || s.stage),
               s.missing?.length ? 'Needs '+s.missing.map(label).join(', ') : '',
             label(s.reason),
-            s.permission ? 'Reminders allowed' : 'Reminders paused',
+            s.chatClosed ? 'Chat closed · reminders paused' :
+              !s.permission ? 'No reminder permission' :
+              s.waitingForSelection ? 'Waiting for material choice' :
+              s.reminders >= 2 ? 'Reminder limit reached' :
+              s.due ? 'Reminder scheduled' : 'No active reminder',
+            d.simulator && s.reminders ? s.reminders + ' of 2 reminders previewed' : '',
             s.amount ? money(s.amount) + ' at risk' : '',
           ]
             .filter(Boolean)

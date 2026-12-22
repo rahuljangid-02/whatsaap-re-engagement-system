@@ -22,7 +22,7 @@ Example synthetic payload
 
     {"phone":"+12025550131","event_id":"fixture-1","timestamp":"2026-12-19T05:00:00Z","text":"Quote 100 bags cement for ABC Traders pickup","details":{"business_name":"ABC Traders"}}
 
-The provider's successful outbound reply must include the quote reference. An absent or failed receipt leaves the quote saved locally. A synchronous tool response alone does not establish delivery. Check the next poll and CMS readback. A saved refusal must be updated through verified contact permission before reminders can resume. The preview never proves a live send.
+The provider's successful outbound reply must include the quote reference. An absent or failed receipt leaves the quote saved locally. A synchronous tool response alone does not establish delivery. Check the next poll and CMS readback. A saved refusal must be updated through verified contact permission before reminders can resume. The preview never proves a live send. The engine checks incoming sender history before each synchronized turn. For a first message, recent catalog mentions from the verified buyer are hints, never evidence of an issued quote, consent or an order. Stored enquiries use their own quantities, approvals and issued references.
 
 Choose one reminder owner. With n8n, disable the native timer, verify approved template mappings, configure quiet hours and test permission. Keep delivery off until the test contact, CMS, template status and callback behavior are verified. With Kipps, leave LIVE_SEND=false and use kipps-quiet.txt. Verify provider-side cancellation separately. Do not enable broad scope for the direct staged path.
 

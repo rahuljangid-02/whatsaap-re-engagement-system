@@ -60,6 +60,17 @@ async function turn(text) {
   return result
 }
 async function test() {
+  add('user', '1000 kg TMT Steel')
+  add('assistant', 'Stock check failed.')
+  add('user', 'PVC Pipe')
+  const history = await turn('What about my last order?')
+  assert.match(history.message, /1000 Kg/)
+  assert.match(history.message, /No confirmed order/)
+  assert.deepEqual(history.choices, ['PVC Pipe', 'TMT Steel'])
+  assert.equal((await turn('Yes')).question, 'SELECT_PRODUCT')
+  const previous = await turn('TMT Steel')
+  assert.equal(previous.phase, 'ESTIMATE')
+  assert.equal(app.active(phone).qty, 1000)
   const review = await turn('quote cement 100 bags pickup')
   assert.equal(review.phase, 'REVIEW_PENDING')
   assert.match(review.message, /ABC Traders/)

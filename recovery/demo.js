@@ -238,7 +238,7 @@ async function scenarios() {
   const { interpret, draft } = require('./dialog')
   const products = app.stats().catalog.map((p) => ({ product_id: p.id, product_name: p.product }))
   const s = { quote: { total: 3500000 }, pid: 'P001', lang: 0, reason: 'QUOTE' }
-  assert.match(draft(s).message, /\n2\. Discuss price\n3\. Change quantity/)
+  assert.match(draft(s).message, /\nDiscuss price\nChange quantity/)
   assert.equal(interpret('2', products, s, 'actions').intent, 'PRICE_HIGH')
   assert.equal(interpret('2', products, s, 'catalog').product.product_id, 'P002')
   assert.equal(interpret('2', products, s, 'quantity').qty, 2)

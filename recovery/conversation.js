@@ -114,6 +114,40 @@ function selections(text, products) {
   }
   return [...found.values()]
 }
+// A first webhook may arrive part-way through a provider conversation.
+// Recover only buyer-supplied catalog mentions. Never replay writes, orders or consent.
+function mentions(history, products, fields, now) {
+  if (
+    fields.order_id ||
+    ['LOST', 'ORDER_CONFIRMED', 'APPROVAL_PENDING'].includes(fields.sales_stage) ||
+    ['STOPPED', 'OPT_OUT', 'RECOVERED'].includes(fields.reengagement_status)
+  )
+    return []
+  const found = new Map()
+  for (const message of history.slice(-30).reverse()) {
+    if (message.manual || now - message.at > 86400000) break
+    if (!message.text) continue
+    const { intent } = parse(message.text, products)
+    if (['STOP', 'DECLINE', 'HUMAN', 'CONFIRM'].includes(intent)) break
+    if (
+      statusQuery.test(message.text) ||
+      /^(?:name|address|company|city|pin|gstin)\s*[:=]/i.test(message.text)
+    )
+      continue
+    for (const { product: p, qty } of selections(message.text, products)) {
+      const explicit =
+        qty && new RegExp('\\b' + qty + '\\s*' + p.unit + '(?:s|es)?\\b', 'i').test(message.text)
+      if (!found.has(p.product_id))
+        found.set(p.product_id, {
+          pid: p.product_id,
+          product: p.product_name,
+          qty: explicit ? qty : 0,
+          unit: p.unit,
+        })
+    }
+  }
+  return [...found.values()]
+}
 function plan(mem, s, x, text, products, now) {
   const { items, orders, recent } = mem
   const list = items.map((t) => t.product)
@@ -181,6 +215,40 @@ function plan(mem, s, x, text, products, now) {
         products.map((p) => p.product_name).join(' · '),
       selecting: products.map((p) => p.product_name),
     }
+  const hints = mem.hints || []
+  if (hints.length && !items.length && !orders.length) {
+    const names = hints.map((h) => h.product)
+    const previous = hints.map((h) => h.product + (h.qty ? ' · ' + h.qty + ' ' + h.unit : '')).join(' / ')
+    if (
+      greeting.test(text) ||
+      statusQuery.test(text) ||
+      (!x.product && x.intent === 'QUOTE_REQUEST' && hints.length > 1)
+    ) {
+      return {
+        reply: [
+          say(s, 'Previously discussed', 'पहले की बातचीत', 'Pehle ki enquiry') + ' · ' + previous,
+          say(
+            s,
+            'No confirmed order found here.',
+            'यहाँ कोई पक्का ऑर्डर नहीं मिला।',
+            'Yahan koi confirmed order nahi mila.',
+          ),
+          ask,
+        ].join('\n'),
+        selecting: names,
+      }
+    }
+    const chosen = x.product
+      ? hints.find((h) => h.pid === x.product.product_id)
+      : hints.length === 1 && (/^(?:continue|resume)$/i.test(text) || x.intent === 'QUOTE_REQUEST')
+        ? hints[0]
+        : null
+    if (chosen && !/\b(?:new|different|another)\b/i.test(text)) {
+      x.product = products.find((p) => p.product_id === chosen.pid)
+      if (!x.qty && !/\d/.test(text)) x.qty = chosen.qty
+      if (x.intent === 'UNKNOWN') x.intent = 'ENQUIRY'
+    }
+  }
   if (statusQuery.test(text) && !/\bsame as last\b/i.test(text)) {
     const lines = orders.length
       ? orders.map((o) => describe(o, now))
@@ -230,9 +298,13 @@ function plan(mem, s, x, text, products, now) {
     return {}
   }
   const both = /^(?:both|all|dono|दोनों)$/i.test(text)
-  const multiple = selections(text, products)
-  if (both && s?.selecting && items.length > 1)
-    return { reply: items.map((t) => describe(t, now)).join('\n') + '\n' + ask, selecting: list }
+  const multiple =
+    both && s?.selecting && items.length > 1 && list.every((name) => s.selecting.includes(name))
+      ? items
+          .map((t) => ({ product: products.find((p) => p.product_id === t.pid), qty: t.qty || 0 }))
+          .filter((t) => t.product)
+      : selections(text, products)
+  if (multiple.length > 1) x.product = multiple[0].product
   if (!x.product && /^(?:continue|resume|जारी रखें)$/i.test(text) && items.length)
     x.product = products.find((p) => p.product_id === items[0].pid)
   if (
@@ -242,6 +314,11 @@ function plan(mem, s, x, text, products, now) {
   )
     return pick(s?.selecting || recent[0].reply.selecting)
   if (!x.product && items.length > 1 && x.intent === 'QUOTE_REQUEST' && !s?.phase) return pick()
+  if (!x.product && yes.test(text) && s?.permissionPrompt && s.quote)
+    return {
+      reply: 'Choose Order to review the order, or Reminders yes to allow reminders.',
+      keepReview: true,
+    }
   if (!x.product && yes.test(text) && s?.permissionPrompt)
     return {
       reply: say(
@@ -312,4 +389,4 @@ function park(run, mem, s, more, now) {
     run('INSERT INTO journeys VALUES(?,?,0,?,0)', other.id, s.phone, JSON.stringify(other))
   }
 }
-module.exports = { materialText, read, plan, park, choices, describe, greeting }
+module.exports = { mentions, materialText, read, plan, park, choices, describe, greeting }

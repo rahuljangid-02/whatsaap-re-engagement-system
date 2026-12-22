@@ -27,7 +27,7 @@ const labels = {
   gstin: 'gstin',
   alternate: 'alternate_number',
 }
-function collect(s, text, details = {}, profile = {}) {
+function collect(s, text, details = {}, profile = {}, allowFreeText=true) {
   const d = (s.details ||= {})
   const fields = profile?.custom_fields || {}
   const personal = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ')
@@ -45,7 +45,7 @@ function collect(s, text, details = {}, profile = {}) {
     ) &&
     !/^(?:proceed without (?:it|that)|skip (?:it|this)|not provided|unknown|no thanks|later|n\/a|none)[.!]?$/i.test(text) &&
     !/^([Ww]ritten quote|[Rr]etry check|[Tt]eam help|[Cc]ontinue|[Rr]esume|[Mm]y enquiries)$/i.test(text) &&
-    text.toLowerCase()!==s.product?.toLowerCase() &&
+    allowFreeText && text.toLowerCase()!==s.product?.toLowerCase() &&
     s.missing?.length &&
     !/^(?:.*\b(?:bags?|kg|boxes|quote|quotation)\b.*|[0-9]+)$/i.test(text) &&
     !Object.keys(input).length &&
@@ -144,7 +144,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     return (s.consent ? 'Reminders enabled. ' : 'Permission needs verification. ') + (s.question || '')
   }
   if (s.manual) return copy(s, 'manual')
-  const d = collect(s, text, body.details, profile)
+  const d = collect(s, text, body.details, profile, !x.product && !x.qty)
   if (/^change quantity$/i.test(text)) {
     s.qty = 0
     s.reviewRate = s.offer = s.quote = null

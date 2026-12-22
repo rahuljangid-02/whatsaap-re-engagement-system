@@ -200,8 +200,10 @@ function build(path, dir, env, call, clock = Date.now) {
     const eid = phone + '|' + body.event_id
     const prior = duplicate(eid)
     if (prior) return { ...prior, duplicate: true }
+    let history
     if ((sync || live) && !verified) {
-      const latest = await cms.latest(phone)
+      history=await cms.history(phone)
+      const latest = history.at(-1)
       if (latest.manual || latest.text !== text || latest.at !== at || latest.id !== body.event_id)
         throw Error('unverified')
       body.profileName = latest.name
@@ -214,7 +216,7 @@ function build(path, dir, env, call, clock = Date.now) {
     if (staged) text=conversation.materialText(text,products)
     const x = interpret(text, products, s, observed ? body.context : staged ? 'chat' : s?.count ? 'actions' : null)
     if (staged && s?.phase==='QUOTE_SAVED' && s.quote && sync && !['STOP','DECLINE'].includes(x.intent)) {
-      const history=await cms.history(phone)
+      history??=await cms.history(phone)
       const index=history.findIndex(m=>m.id===body.event_id)
       const prev=index>0?history[index-1]:null
       if(prev?.id===s.inboundId && prev.replyText?.includes(s.quote.id) && !prev.manual && !prev.failed &&
@@ -228,7 +230,6 @@ function build(path, dir, env, call, clock = Date.now) {
       if(/^no (?:more )?(?:reminders?|follow[- ]?ups?)[.!]?$/i.test(text))x.intent='NO_REMINDERS'
       if(/^close enquiry$/i.test(text))x.intent='DECLINE'
       if(/^cancel (my )?call(back)?$/i.test(text))x.intent='CALLBACK_CANCEL'
-      x.afterReminder=!!s?.count
       const qty = text.match(/(?:^|\s)(\d+)\s*(?:bags?|kg|boxes|litres?|pieces?|tons?|blocks?)\b/i)
       if (s?.phase && /^(edit|change quantity)$/i.test(text)) x.qty=0
       const spokenQty = s?.missing?.[0]==='quantity' && text.match(/^(?:ok(?:ay|ie+)?\s+)?(\d{1,5})\s+order\s+(?:krdi|kar do|kardo|kro|karo)[.!]?$/i)
@@ -240,6 +241,8 @@ function build(path, dir, env, call, clock = Date.now) {
         x.intent='ENQUIRY'
       } else if (s?.phase && !/^\d+$/.test(text) && !x.product && x.intent!=='CHANGE') x.qty=0
       else if (s?.missing?.[0]!=='quantity' && s?.phase && /^\d+$/.test(text)) x.qty=0
+      if(!x.product&&!s?.pid)x.qty=0
+      if(!qty && /(?:pin(?:code)?|address|gstin|alternate)\s*[:=]/i.test(text))x.qty=0
     }
     if (observed && x.intent === 'GREETING' && !s) return { ignored: true }
     if (
@@ -321,6 +324,7 @@ function build(path, dir, env, call, clock = Date.now) {
     }
     if (s?.status === 'OPT_OUT') return { status: 'OPT_OUT' }
     const memory=staged?conversation.read(all,phone):null
+    if(staged && !s?.pid)memory.hints=s?.hints || conversation.mentions((history||[]).filter(m=>m.at<at),products,fields,now)
     const context=staged?conversation.plan(memory,s,x,text,products,now):{}
     if (s && terminal(s) && !x.product && x.intent !== 'STOP' && !context.reply)
       return { stage: s.stage, order_id: s.order, message: s.reply }
@@ -360,7 +364,7 @@ function build(path, dir, env, call, clock = Date.now) {
       }
     if(context.resume){
       s=context.resume
-      s.details={...s.details,contact_name:old?.details?.contact_name||s.details?.contact_name,business_name:old?.details?.business_name||s.details?.business_name}
+      s.details={...s.details,contact_name:s.details?.contact_name||old?.details?.contact_name,business_name:s.details?.business_name||old?.details?.business_name}
       s.lang=old.lang
       s.contactTime=old.contactTime
       s.consent=old.consent
@@ -378,6 +382,7 @@ function build(path, dir, env, call, clock = Date.now) {
         if(context.resume)run('UPDATE journeys SET active=1 WHERE id=? AND phone=?',s.id,phone)
         if(context.more?.length && /\b(?:quote|quotation)\b|कोटेशन/i.test(text))s.wantQuote=true
         conversation.park(run,memory,s,context.more,now)
+        s.hints=!s.pid && !x.product && !context.closed ? memory.hints : undefined
         s.selecting=context.selecting
         s.conversationClosed=!!context.closed
         if(context.reply){x.qty=0; if(!context.keepReview)s.review=null; if(!context.keepReview)s.reason=null;s.status=terminal(s)?s.status:'NOT_REQUIRED'}

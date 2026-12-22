@@ -213,7 +213,10 @@ function insights(states, current, all, now) {
       frequency: p.frequency,
       language: languages[s.lang],
       permission: s.consent,
-      status: s.manual ? 'HUMAN' : s.status,
+      status: s.manual ? (s.observed && !s.takeover ? 'ON_HOLD' : 'HUMAN') : s.status,
+      chatClosed: !!s.conversationClosed,
+      reminders: s.count || 0,
+      waitingForSelection: !!s.selecting,
       timeline: all(
         "SELECT at,kind,json_extract(data,'$.reply.stage') stage FROM events WHERE journey=? ORDER BY at DESC LIMIT 10",
         s.id,
