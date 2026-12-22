@@ -281,7 +281,8 @@ http
 const salesApi=require('./sales-api')
 http
   .createServer(async (req, res) => {
-    const legacy=req.url==='/webhook/sales' && salesApi.authorized(req.headers['x-kipps-secret'],env.SALES_HEADER_HASH)
+    const action=/^\/webhook\/(get_price_and_stock|prepare_quotation|confirm_quotation)$/.exec(req.url)?.[1]
+    const legacy=(action || req.url==='/webhook/sales') && salesApi.authorized(req.headers['x-kipps-secret'],env.SALES_HEADER_HASH)
     if (req.method !== 'POST' || (!legacy && req.url !== '/webhook/matrix-inbound') || !req.headers['x-kipps-secret']) {
       res.writeHead(403)
       return res.end()
@@ -299,8 +300,8 @@ http
       }
       const body = JSON.parse(Buffer.concat(parts).toString())
       if(legacy){
-        const result=getEngine().calculateSales(body)
-        console.info(JSON.stringify({operation:'sales',status:result.status}))
+        const result=action?getEngine().quoteAction(action,body):getEngine().calculateSales(body)
+        console.info(JSON.stringify({operation:action||'sales',status:result.status}))
         res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'})
         return res.end(JSON.stringify(result))
       }

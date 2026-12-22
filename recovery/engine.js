@@ -1103,6 +1103,7 @@ function build(path, dir, env, call, clock = Date.now) {
       : null
   const sweep = serial(tick)
   return {
+    quoteAction:(action,body)=>require('./quote-actions').dispatch({db,stock},products,action,body,clock()),
     calculateSales: body=>require('./sales-api').calculate({db,stock},products,body,clock()),
     document: ({id}) => {
       const row=one('SELECT details FROM quotes WHERE id=?',id)
