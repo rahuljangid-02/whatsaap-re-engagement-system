@@ -254,11 +254,11 @@
   "templates": {
     "estimate": "{{product}} | {{quantity}} {{unit}} x {{rate}} = {{subtotal}} before taxes and delivery. Would you like a written quotation?",
     "summary": "Bill to: {{billing_name}}\nWhatsApp: {{masked_number}}\nFulfilment: {{fulfilment_summary}}\n\n{{product}}  ·  {{quantity}} {{unit}} × {{rate}}\nSubtotal: {{subtotal}}\nTaxes and delivery excluded. Stock is not reserved.",
-    "review": "Matrix co. | Review your details\n{{summary}}\nReply 1 to create the quotation, 2 to edit or 3 to cancel.",
+    "review": "Matrix co. | Review your details\n{{summary}}\nCreate quote · Edit · Cancel",
     "quotation": "Matrix co. | Quotation {{quote_id}}\nIssued: {{issued_ist}}\n{{summary}}\nValid until: {{expiry_ist}}\nReply Order to request an order, Edit to revise or Cancel to close.",
     "permission": "{{whatsapp_consent_question}}",
     "followup_first": "Are you still interested in {{product}}? {{next_question}}\nReply STOP to opt out.\nMatrix follow-up",
-    "followup_last": "Would you like a reminder later or should I close this enquiry? Reply 6 for later or 7 to close.\nMatrix follow-up",
+    "followup_last": "Would you like a reminder later or should I close this enquiry?\nMatrix follow-up",
     "order_pending": "We received your order request for {{quote_id}}. Our team will verify it before confirming.",
     "confirmed": "Thank you, {{billing_name}}. Order {{order_id}} is confirmed for {{quantity}} {{unit}} of {{product}}.",
     "closed": "I have closed this enquiry. Thank you for contacting Matrix co.",
@@ -266,8 +266,10 @@
     "manual": "Our team needs to check this before we can proceed. No order has been confirmed.",
     "edit": "What should I change? Send the corrected value with its field name, e.g. City: Jaipur.",
     "order_request": "Ready to place order {{quote_id}}? Reply Confirm Order or Edit.",
-    "review_question": "Ready to create your quotation? Reply Create quote or Edit.",
-    "welcome": "Welcome to Matrix co. Which material do you need?"
+    "review_question": "Ready to create your quotation? Create quote or Edit.",
+    "welcome": "Welcome to Matrix co. Which material do you need?",
+    "quote_failure": "I could not save this quote. Retry check or Team help?",
+    "also": "Also saved for review: {{items}}. Continue by product name."
   },
   "translations": {
     "1": {
@@ -284,17 +286,19 @@
       "gstin": "GST बिल के लिए GSTIN बताएं।",
       "estimate": "{{product}} · {{quantity}} {{unit}} × {{rate}} = {{subtotal}}। टैक्स और डिलीवरी अलग। कोटेशन चाहिए?",
       "summary": "नाम: {{billing_name}}\nWhatsApp: {{masked_number}}\nप्राप्ति: {{fulfilment_summary}}\n{{product}} · {{quantity}} {{unit}} × {{rate}}\nकुल: {{subtotal}}\nटैक्स और डिलीवरी अलग। स्टॉक आरक्षित नहीं है।",
-      "review": "विवरण जांचें\n{{summary}}\n1 कोटेशन बनाएं · 2 बदलें · 3 रद्द करें",
+      "review": "विवरण जांचें\n{{summary}}\nकोटेशन बनाएं · बदलें · रद्द करें",
       "quotation": "Matrix co. | कोटेशन {{quote_id}}\nजारी: {{issued_ist}}\n{{summary}}\nमान्य: {{expiry_ist}} तक\nऑर्डर के लिए Order, बदलाव के लिए Edit या रद्द करने के लिए Cancel लिखें।",
       "order_request": "{{quote_id}} के लिए Confirm Order या Edit लिखें।",
-      "review_question": "कोटेशन बनाएं? 1 बनाएं · 2 बदलें · 3 रद्द करें",
+      "review_question": "कोटेशन बनाएं या बदलें?",
       "edit": "कौन सी जानकारी बदलनी है?",
       "whatsapp_consent": "क्या इस पूछताछ के लिए दो रिमाइंडर भेज सकते हैं? अनुमति के लिए हाँ रिमाइंडर लिखें।",
       "followup_first": "{{product}} के बारे में आगे बढ़ें? {{next_question}}\nरोकने के लिए STOP लिखें।\nMatrix follow-up",
-      "followup_last": "बाद में याद दिलाएं (6) या बंद करें (7)?\nMatrix follow-up",
+      "followup_last": "बाद में याद दिलाएं या पूछताछ बंद करें?\nMatrix follow-up",
       "confirmed": "धन्यवाद {{billing_name}}। आपका ऑर्डर {{order_id}} पक्का है। {{product}} · {{quantity}} {{unit}}।",
       "closed": "पूछताछ बंद कर दी गई है। धन्यवाद।",
-      "opt_out": "रिमाइंडर रोक दिए गए हैं।"
+      "opt_out": "रिमाइंडर रोक दिए गए हैं।",
+      "quote_failure": "कोटेशन सेव नहीं हुआ। दोबारा जाँचें या टीम की मदद लें?",
+      "also": "इनकी भी पूछताछ दर्ज हुई: {{items}}। नाम से चुनें।"
     },
     "2": {
       "welcome": "Matrix co. mein swagat hai. Kaunsa material chahiye?",
@@ -310,17 +314,19 @@
       "gstin": "GST billing ke liye GSTIN batayein.",
       "estimate": "{{product}} · {{quantity}} {{unit}} × {{rate}} = {{subtotal}}. Tax aur delivery alag. Quotation chahiye?",
       "summary": "Naam: {{billing_name}}\nWhatsApp: {{masked_number}}\nDelivery / pickup: {{fulfilment_summary}}\n{{product}} · {{quantity}} {{unit}} × {{rate}}\nSubtotal: {{subtotal}}\nTax aur delivery alag. Stock reserve nahi hai.",
-      "review": "Details check karein\n{{summary}}\n1 Banayein · 2 Badlein · 3 Cancel",
+      "review": "Details check karein\n{{summary}}\nCreate quote · Edit · Cancel",
       "quotation": "Matrix co. | Quotation {{quote_id}}\nJaari: {{issued_ist}}\n{{summary}}\n{{expiry_ist}} tak valid.\nOrder, Edit ya Cancel likhein.",
       "order_request": "{{quote_id}} ke liye Confirm Order ya Edit likhein.",
-      "review_question": "Quotation banayein? 1 Banayein · 2 Badlein · 3 Cancel",
+      "review_question": "Quotation banayein ya badlein?",
       "edit": "Kya badalna hai?",
       "whatsapp_consent": "Kya do reminders bhej sakte hain? Permission ke liye Reminders yes likhein.",
       "followup_first": "{{product}} ki enquiry continue karein? {{next_question}}\nRokne ke liye STOP likhein.\nMatrix follow-up",
-      "followup_last": "Baad mein yaad dilayein (6) ya band karein (7)?\nMatrix follow-up",
+      "followup_last": "Baad mein yaad dilayein ya enquiry band karein?\nMatrix follow-up",
       "confirmed": "Shukriya {{billing_name}}. Order {{order_id}} confirm ho gaya. {{quantity}} {{unit}} {{product}}.",
       "closed": "Enquiry band kar di hai. Shukriya!",
-      "opt_out": "Reminders rok diye hain."
+      "opt_out": "Reminders rok diye hain.",
+      "quote_failure": "Quote save nahi hua. Retry check ya Team help?",
+      "also": "Ye bhi list mein hain: {{items}}. Naam se chunein."
     }
   }
 }

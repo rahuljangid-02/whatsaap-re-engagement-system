@@ -381,7 +381,7 @@ function draft(s) {
     .filter(Boolean)
     .join(' · ')
   return {
-    message: s.phase && s.product && ['INCOMPLETE','QUOTE','PENDING','PRICE'].includes(s.reason) ? require('./journey').copy(s,s.count?'followup_last':'followup_first',{product:s.product,next_question:question}) : [context, question, menu(s)].filter(Boolean).join('\n'),
+    message: s.details && s.product ? require('./journey').copy(s,s.count?'followup_last':'followup_first',{product:[s.product,s.qty&&s.missing?.[0]!=='quantity'?s.qty+' '+s.unit:''].filter(Boolean).join(' · '),next_question:question}) : [context, question, menu(s)].filter(Boolean).join('\n'),
     strategy: s.count ? 'RESUME_ENQUIRY' : row[3],
   }
 }

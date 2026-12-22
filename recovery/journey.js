@@ -44,6 +44,8 @@ function collect(s, text, details = {}, profile = {}) {
       text,
     ) &&
     !/^(?:proceed without (?:it|that)|skip (?:it|this)|not provided|unknown|no thanks|later|n\/a|none)[.!]?$/i.test(text) &&
+    !/^([Ww]ritten quote|[Rr]etry check|[Tt]eam help|[Cc]ontinue|[Rr]esume|[Mm]y enquiries)$/i.test(text) &&
+    text.toLowerCase()!==s.product?.toLowerCase() &&
     s.missing?.length &&
     !/^(?:.*\b(?:bags?|kg|boxes|quote|quotation)\b.*|[0-9]+)$/i.test(text) &&
     !Object.keys(input).length &&
@@ -138,6 +140,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
   if (/^(reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text)) {
     if (body.consent !== false && String(profile?.custom_fields?.whatsapp_consent) !== 'false')
       s.consent = true
+    if(s.consent)s.remindersDeclined=false
     return (s.consent ? 'Reminders enabled. ' : 'Permission needs verification. ') + (s.question || '')
   }
   if (s.manual) return copy(s, 'manual')
@@ -161,7 +164,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     return s.question
   }
   s.wantQuote ||= /\b(quote|quotation|written price)\b|कोटेशन/i.test(text) || x.intent === 'QUOTE_REQUEST'
-  if (s.phase === 'ESTIMATE' && /^(yes|haan|हाँ)$/i.test(text)) s.wantQuote = true
+  if (s.phase === 'ESTIMATE' && /^(yes|ha+n?|हाँ)$/i.test(text)) s.wantQuote = true
   if (!p || !s.qty) return ask('COLLECTING_ITEM', p ? ['quantity'] : ['product', 'quantity'])
   const result = sales(
     { product: s.pid, quantity: s.qty },
@@ -176,6 +179,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     s.reason = stock < +p.min_order_qty ? 'STOCK' : 'INCOMPLETE'
     return (s.question = result.message)
   }
+  s.estimate=result.total_amount
   const policy = price(p, s.qty)
   if (s.reviewRate && (s.reviewRate < policy.floor || s.reviewRate > policy.base)) s.reviewRate = null
   const unit = s.reviewRate || policy.base
@@ -241,8 +245,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
   }
   s.stage = 'QUALIFIED'
   s.reason = 'INCOMPLETE'
-  if (x.afterReminder && text === '1') return copy(s, 'review', { summary })
-  if (s.review === version && /^(1|create quote|approve|बनाएं)$/i.test(text)) {
+  if (s.review === version && /^(create quote|approve|बनाएं)$/i.test(text)) {
     quote(s, p, stock, now, unit)
     const q = s.quote
     q.version = version
@@ -258,7 +261,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     s.question = copy(s, 'order_request', { quote_id: q.id })
     return q.document
   }
-  if (/^(2|edit)$/i.test(text)) {
+  if (/^edit$/i.test(text)) {
     s.review = null
     s.phase = 'QUOTE_DETAILS'
     return (s.question = copy(s, 'edit'))

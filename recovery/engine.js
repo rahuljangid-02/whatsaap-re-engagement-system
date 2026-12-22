@@ -1,6 +1,7 @@
 const fs = require('node:fs'),
   { DatabaseSync } = require('node:sqlite')
 const growth = require('./growth')
+const conversation = require('./conversation')
 const { parse, respond, price, quote, draft, interpret } = require('./dialog')
 const { normalize, connect, retailerProfile, timestamp } = require('./kipps')
 const uuid = () => crypto.randomUUID(),
@@ -94,6 +95,7 @@ function build(path, dir, env, call, clock = Date.now) {
   const schedule = (s) => {
     s.due = null
     if (s.quote && s.phase && sync && s.sentQuote!==s.quote.id) return
+    if(s.conversationClosed || s.selecting || s.voice || (s.details && !s.pid)) return
     if (s.phase && sync && !s.replyAt && !s.count) return
     if (!s.consent || terminal(s) || s.approval || s.manual || !s.reason || s.count >= 2) return
     if (
@@ -206,7 +208,7 @@ function build(path, dir, env, call, clock = Date.now) {
     if (s && at <= s.inbound) return { ignored: true }
     if (sync && now - at > 300000 && !['STOP', 'DECLINE'].includes(parse(text, products).intent))
       return { ignored: true }
-    const x = interpret(text, products, s, observed ? body.context : s?.count ? 'actions' : null)
+    const x = interpret(text, products, s, observed ? body.context : env.STAGED_SALES==='true' ? 'chat' : s?.count ? 'actions' : null)
     const staged = env.STAGED_SALES === 'true' && !observed && !s?.observed
     if (staged && s?.phase==='QUOTE_SAVED' && s.quote && sync && !['STOP','DECLINE'].includes(x.intent)) {
       const history=await cms.history(phone)
@@ -219,6 +221,10 @@ function build(path, dir, env, call, clock = Date.now) {
       }
     }
     if (staged) {
+      if(conversation.greeting.test(text))x.intent='GREETING'
+      if(/^no (?:more )?(?:reminders?|follow[- ]?ups?)[.!]?$/i.test(text))x.intent='NO_REMINDERS'
+      if(/^close enquiry$/i.test(text))x.intent='DECLINE'
+      if(/^cancel (my )?call(back)?$/i.test(text))x.intent='CALLBACK_CANCEL'
       x.afterReminder=!!s?.count
       const qty = text.match(/(?:^|\s)(\d+)\s*(?:bags?|kg|boxes|litres?|pieces?|tons?|blocks?)\b/i)
       if (s?.phase && /^(edit|change quantity)$/i.test(text)) x.qty=0
@@ -229,9 +235,6 @@ function build(path, dir, env, call, clock = Date.now) {
       } else if (qty && !['STOP','DECLINE','HUMAN','LATER'].includes(x.intent)) {
         x.qty=Number(qty[1])
         x.intent='ENQUIRY'
-      } else if (s?.phase==='REVIEW_PENDING' && !s.count && /^[123]$/.test(text)) {
-        x.intent=text==='3'?'DECLINE':'REVIEW'
-        x.qty=0
       } else if (s?.phase && !/^\d+$/.test(text) && !x.product && x.intent!=='CHANGE') x.qty=0
       else if (s?.missing?.[0]!=='quantity' && s?.phase && /^\d+$/.test(text)) x.qty=0
     }
@@ -298,7 +301,7 @@ function build(path, dir, env, call, clock = Date.now) {
         if (!x.qty && Number.isSafeInteger(qty) && qty > 0 && qty <= 1000000) x.qty = qty
       }
     }
-    if (x.intent === 'UNKNOWN' && env.USE_AI === 'true') {
+    if (!staged && x.intent === 'UNKNOWN' && env.USE_AI === 'true') {
       const a = await ai({
         text,
         product: s?.product,
@@ -314,7 +317,9 @@ function build(path, dir, env, call, clock = Date.now) {
       if (a) x.intent = a.intent
     }
     if (s?.status === 'OPT_OUT') return { status: 'OPT_OUT' }
-    if (s && terminal(s) && !x.product && x.intent !== 'STOP')
+    const memory=staged?conversation.read(all,phone):null
+    const context=staged?conversation.plan(memory,s,x,text,products,now):{}
+    if (s && terminal(s) && !x.product && x.intent !== 'STOP' && !context.reply)
       return { stage: s.stage, order_id: s.order, message: s.reply }
     if (x.intent === 'LATER') x.callback = growth.callback(text, at)
     const old = s
@@ -332,14 +337,14 @@ function build(path, dir, env, call, clock = Date.now) {
         return { ignored: true }
     }
     if (s && terminal(s) && x.intent === 'STOP') s.reorder = false
-    if(staged && s?.phase && /^(?:1|2|3)$/.test(text) && s.count) x.qty=0
     if (staged && s?.approval && !['STOP','DECLINE'].includes(x.intent)) return {stage:s.stage,message:s.reply}
-    const fresh = !s || terminal(s) || (x.product && s.pid && s.pid !== x.product.product_id)
+    const fresh = !s || (!context.reply && (terminal(s) || (x.product && s.pid && s.pid !== x.product.product_id)))
     if (fresh)
       s = {
         id: uuid(),
         phone,
         stage: 'NEW_LEAD',
+        contactTime:old?.contactTime,languageKnown:old?.languageKnown,remindersDeclined:old?.remindersDeclined,
         details: staged ? {business_name:old?.details?.business_name,contact_name:old?.details?.contact_name} : undefined,
         lang: old?.lang ?? 0,
         consent: old?.consent || false,
@@ -350,11 +355,31 @@ function build(path, dir, env, call, clock = Date.now) {
         city: old?.city || '',
         status: 'NOT_REQUIRED',
       }
-    const p = x.product || products.find((p) => p.product_id === s.pid)
+    if(context.resume){
+      s=context.resume
+      s.details={...s.details,contact_name:old?.details?.contact_name||s.details?.contact_name,business_name:old?.details?.business_name||s.details?.business_name}
+      s.lang=old.lang
+      s.contactTime=old.contactTime
+      s.consent=old.consent
+      s.remindersDeclined=old.remindersDeclined
+      s.review=null
+      s.queued=false
+    }
+    const p = context.reply ? products.find(p=>p.product_id===s.pid) : x.product || products.find((p) => p.product_id === s.pid)
     const result = tx(() => {
       if (fresh && old) {
-        run('UPDATE journeys SET active=0 WHERE id=?', old.id)
+        run("UPDATE journeys SET active=0,state=json_set(state,'$.due',NULL) WHERE id=?",old.id)
         if (old.approval) run("UPDATE approvals SET status='SUPERSEDED' WHERE id=?", old.approval)
+      }
+      if(staged){
+        if(context.resume)run('UPDATE journeys SET active=1 WHERE id=? AND phone=?',s.id,phone)
+        if(context.more?.length && /\b(?:quote|quotation)\b|कोटेशन/i.test(text))s.wantQuote=true
+        conversation.park(run,memory,s,context.more,now)
+        s.selecting=context.selecting
+        s.conversationClosed=!!context.closed
+        if(context.reply){x.qty=0; if(!context.keepReview)s.review=null; if(!context.keepReview)s.reason=null;s.status=terminal(s)?s.status:'NOT_REQUIRED'}
+        if(context.voice!==undefined){s.voice=context.voice;s.voiceRequest=Number.isFinite(s.voice)?uuid():null;s.voiceDispatch=null}
+        if(['STOP','DECLINE'].includes(x.intent)||context.closed||(x.intent==='LATER' && !context.voice)){s.voice=null;s.voiceRequest=null}
       }
       if (s.status === 'DELIVERY_FAILED') s.status = 'NOT_REQUIRED'
       if (s.count && !['STOP', 'DECLINE'].includes(x.intent)) {
@@ -393,7 +418,11 @@ function build(path, dir, env, call, clock = Date.now) {
       if (sync && fields.whatsapp_consent != null) s.consent = growth.yes(fields.whatsapp_consent)
       // A negative signal wins even if the stored CMS opt-in is older.
       if (body.consent === false || (observed && !growth.yes(fields.whatsapp_consent))) s.consent = false
-      if(staged) s.requireReceipt=sync || live
+      if(staged){
+        s.requireReceipt=sync || live
+        if(x.intent==='NO_REMINDERS'){s.remindersDeclined=s.permissionAsked=true;s.reorder=s.restock=false}
+        if(s.remindersDeclined)s.consent=false
+      }
       if (observed) s.observed = true
       if (fresh) s.reorder = old?.reorder
       if (!observed && !sync && typeof body.reorderConsent === 'boolean') s.reorder = body.reorderConsent
@@ -453,20 +482,22 @@ function build(path, dir, env, call, clock = Date.now) {
         },
       }
       const previous = s.quote?.id
-      s.reply = staged
+      s.reply = context.reply || (staged
         ? require('./journey').processTurn(s,x,p,stock(s.pid || ''),now,ops,body,profile)
-        : respond(s, x, p, stock(s.pid || ''), now, ops)
+        : respond(s, x, p, stock(s.pid || ''), now, ops))
 
-      if (staged && s.phase && !s.manual && !s.approval && !terminal(s)) {
+      if(staged)s.permissionPrompt=false
+      if (staged && !context.reply && s.phase && !s.manual && !s.approval && !terminal(s)) {
         if (body.consent===false || fields.whatsapp_consent===false) s.permissionAsked=true
-        if (!s.consent && !s.permissionAsked && ['ESTIMATE','QUOTE_SAVED'].includes(s.phase)) {
+        if (!s.consent && !s.remindersDeclined && !s.permissionAsked && ['ESTIMATE','QUOTE_SAVED'].includes(s.phase)) {
+          if(s.phase==='ESTIMATE')s.reply=s.reply.replace(/Would you like a written quotation\?|Quotation chahiye\?|कोटेशन चाहिए\?/i,'Written quote · Change quantity')
           s.reply+='\n\n'+require('./journey').copy(s,'whatsapp_consent')
-          s.permissionAsked=true
+          s.permissionPrompt=s.permissionAsked=true
         }
         if(s.phase==='ORDER_PENDING') s.reason=null
         if(!s.consent && s.status==='FOLLOWUP_SCHEDULED') s.status='NOT_REQUIRED'
       }
-      if (s.reason === 'STOCK' && !s.restock)
+      if (!context.reply && s.reason === 'STOCK' && !s.restock)
         s.reply +=
           ' ' +
           [
@@ -481,9 +512,22 @@ function build(path, dir, env, call, clock = Date.now) {
           'Stock preference save ho gayi.',
         ][s.lang]
       if (s.intent === 'STOP') s.reorder = s.restock = false
-      if (s.quote && s.quote.id !== previous)
-        run('INSERT INTO quotes VALUES(?,?,?)', s.quote.id, s.id, JSON.stringify(s.quote))
-      if (s.stage === 'NEGOTIATING') s.status = 'NEGOTIATING'
+      if (s.quote && s.quote.id !== previous) {
+        try {run('INSERT INTO quotes VALUES(?,?,?)', s.quote.id,s.id,JSON.stringify(s.quote))}
+        catch(error){
+          if(!staged)throw error
+          s.phase='QUOTATION_FAILED'
+          s.stage='QUALIFIED'
+          s.quote=s.review=null
+          s.reason='INCOMPLETE'
+          s.reply=s.question=require('./journey').copy(s,'quote_failure')
+        }
+      }
+      if(staged){
+        if(context.more?.length)s.reply+='\n'+require('./journey').copy(s,'also',{items:context.more.map(t=>t.product.product_name).join(', ')})
+        s.lastQuestion=s.selecting?'SELECT_PRODUCT':s.conversationClosed?'CLOSED':s.missing?.[0]||s.phase||s.stage
+      }
+      if (!context.reply && s.stage === 'NEGOTIATING') s.status = 'NEGOTIATING'
       else if (s.status === 'NEGOTIATING') s.status = 'NOT_REQUIRED'
       if (['STOP', 'DECLINE'].includes(x.intent) && s.approval) {
         run("UPDATE approvals SET status='CANCELLED' WHERE id=?", s.approval)
@@ -492,6 +536,9 @@ function build(path, dir, env, call, clock = Date.now) {
       schedule(s)
       save(s)
       const reply = {
+        ...(staged?{choices:conversation.choices(s,products),selecting:s.selecting,question:s.lastQuestion,conversationClosed:s.conversationClosed,
+          otherItems:conversation.read(all,phone).items.filter(t=>t.id!==s.id).map(t=>t.product),
+          permissionRequested:!!(s.permissionPrompt&&!s.consent&&!s.conversationClosed&&!terminal(s)&&fields.whatsapp_consent!==false && body.consent!==false)}:{}),
         phase: s.phase, missing:s.missing,
         message: s.reply,
         enquiry_id: s.id,
@@ -844,6 +891,7 @@ function build(path, dir, env, call, clock = Date.now) {
     return {
       ...a,
       ...o,
+      callbacks: current.filter(s=>Number.isFinite(s.voice)&&!terminal(s)).map(s=>({id:s.id,ending:s.phone.slice(-4),requested:iso(s.voice),product:s.product})),
       simulator: env.COMPOSE_PROJECT_NAME==='matrix-next' && !sync && !live && env.MODE==='demo',
       documents: all("SELECT id FROM quotes WHERE json_extract(details, '$.document') IS NOT NULL ORDER BY rowid DESC LIMIT 25"),
       ...growth.insights(states, current, all, clock()),

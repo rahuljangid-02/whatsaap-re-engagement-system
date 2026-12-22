@@ -1,0 +1,110 @@
+const { build } = require('./engine')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'matrix-history-'))
+let now = Date.parse('2026-12-21T19:20:00Z')
+const open = () =>
+  build(
+    path.join(dir, 'test.sqlite'),
+    process.env.MATRIX_FIXTURES || path.resolve(__dirname, '../data'),
+    { MODE: 'demo', STAGED_SALES: 'true', QUIET_END: 0, QUIET_START: 24 },
+    () => {
+      throw Error('external')
+    },
+    () => now,
+  )
+let app = open()
+const phone = '+12025550154'
+async function send(text, who = phone) {
+  now += 1000
+  const r = await app.event({
+    text,
+    phone: who,
+    event_id: String(now),
+    timestamp: new Date(now).toISOString(),
+  })
+  assert.doesNotMatch(r.message || '', /Reply [1-9]|1\. (Resume|Cement)/i)
+  return r
+}
+async function test() {
+  const steel = await send('1000 kg TMT Steel')
+  assert.equal(steel.phase, 'ESTIMATE')
+  assert.ok((await send('Hyy')).message.includes('1000'))
+  const pvc = await send('Pvc pipes chaiye mujhe')
+  assert.equal(pvc.missing[0], 'quantity')
+  assert.equal((await send('Bhejdo quotation')).missing[0], 'quantity')
+  assert.equal(app.active(phone).qty, 0)
+  await send('100 bags Cement quote')
+  await send('Individual')
+  await send('Pickup')
+  await send('Rahul Jangid')
+  const past = await send("What's about my last order")
+  assert.match(past.message, /No confirmed order|confirmed order nahi/i)
+  assert.deepEqual(past.choices.sort(), ['Cement', 'PVC Pipe', 'TMT Steel'])
+  assert.equal((await send('2')).question, 'SELECT_PRODUCT')
+  assert.equal((await send('Yes')).question, 'SELECT_PRODUCT')
+  assert.equal((await send('Provide me quotation')).question, 'SELECT_PRODUCT')
+  assert.equal((await send('TMT Steel')).enquiry_id, steel.enquiry_id)
+  assert.equal(app.active(phone).qty, 1000)
+  assert.equal((await send('PVC Pipe')).enquiry_id, pvc.enquiry_id)
+  assert.equal((await send('12 pieces')).phase, 'QUOTE_DETAILS')
+  const saved = await send('Cement')
+  assert.equal(saved.phase, 'REVIEW_PENDING')
+  app.db.exec(
+    "CREATE TRIGGER demo_error BEFORE INSERT ON quotes BEGIN SELECT RAISE(ABORT,'test failure'); END",
+  )
+  const fail = await send('Create quote')
+  assert.equal(fail.phase, 'QUOTATION_FAILED')
+  assert.ok(!fail.quotation_id)
+  app.db.exec('DROP TRIGGER demo_error')
+  app.db.close()
+  app = open()
+  assert.match((await send('Hy')).message, /not saved|save nahi/i)
+  const close = await send('No')
+  assert.equal(close.conversationClosed, true)
+  assert.equal(close.phase, 'QUOTATION_FAILED')
+  assert.notEqual(close.stage, 'LOST')
+  assert.equal(close.next, null)
+  assert.equal((await send('Retry check')).phase, 'REVIEW_PENDING')
+  const q = await send('Create quote')
+  assert.equal(q.amount, 35000)
+  assert.equal((await send('Retry check')).quotation_id, q.quotation_id)
+  assert.equal(app.db.prepare('select count(*) n from quotes').get().n, 1)
+  assert.ok((await send('Confirm order')).order_id)
+  const overview = await send('last order')
+  assert.match(overview.message, /Confirmed order/)
+  assert.ok(overview.choices.includes('PVC Pipe'))
+  const other = '+12025550155'
+  assert.doesNotMatch((await send('last order', other)).message, /Cement|PVC Pipe|Rahul/)
+  const first = await send('Cement and PVC Pipe and TMT Steel', other)
+  assert.equal(first.missing[0], 'quantity')
+  assert.deepEqual(first.otherItems.sort(), ['PVC Pipe', 'TMT Steel'])
+  await send('30 bags', other)
+  await send('PVC Pipe', other)
+  assert.equal(app.active(other).qty, 0)
+  await send('25 pieces', other)
+  assert.equal((await send('Cement', other)).enquiry_id, first.enquiry_id)
+  assert.equal(app.active(other).qty, 30)
+  assert.ok((await send('Reminders yes', other)).next)
+  assert.equal((await send('call me tomorrow at 3 pm', other)).next, null)
+  assert.equal(app.stats().callbacks.length, 1)
+  await send('cancel callback', other)
+  assert.equal(app.stats().callbacks.length, 0)
+  const muted = await send('No reminders', other)
+  assert.notEqual(muted.status, 'OPT_OUT')
+  assert.equal(muted.next, null)
+  assert.equal((await send('Cement', other)).next, null)
+  assert.equal(app.active(other).qty, 30)
+  await send('STOP', other)
+  assert.equal((await send('Hi', other)).status, 'OPT_OUT')
+  console.log(
+    'PASS independent enquiries, restart, status, short replies, failed write, safe retry, multi-select, callback and opt-out',
+  )
+}
+test()
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(() => app.db.close())
