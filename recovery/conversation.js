@@ -66,7 +66,8 @@ function choices(s, products) {
   if (s.quote) return ['Order', 'Discuss price', 'Edit']
   return []
 }
-function read(all, phone) {
+function get_previous_enquiries(all, phone) {
+  if (!phone) throw Error('Sender required')
   const records = all(
     "SELECT state FROM journeys WHERE phone=? ORDER BY active DESC,json_extract(state,'$.activity') DESC",
     phone,
@@ -391,4 +392,4 @@ function park(run, mem, s, more, now) {
     run('INSERT INTO journeys VALUES(?,?,0,?,0)', other.id, s.phone, JSON.stringify(other))
   }
 }
-module.exports = { mentions, materialText, read, plan, park, choices, describe, greeting }
+module.exports = { mentions, materialText, read: get_previous_enquiries, get_previous_enquiries, plan, park, choices, describe, greeting }

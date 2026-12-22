@@ -16,6 +16,16 @@ function calculate({ db, stock }, products, body, now = Date.now()) {
     message: 'Please check the current price and review the details before creating a quotation.',
   })
   const billing = String(body.billing || '').trim()
+  // Older Kipps prompts sometimes send a GST choice and city before a review.
+  // Only return a verified estimate. No approval token or customer mutation.
+  if (!billing || /^SKIP\|[^|]+$/i.test(billing)) {
+    const estimate = calculate({ db, stock }, products, {
+      product: body.product, quantity: body.quantity, billing: 'PREVIEW'
+    }, now)
+    delete estimate.review_id
+    if (estimate.success) estimate.message += '\nShould I prepare the quotation in your personal name or a company name?'
+    return estimate
+  }
   if (billing !== 'PREVIEW' && !/^QUOTE\|/.test(billing)) return stop()
   db.exec(
     'CREATE TABLE IF NOT EXISTS sales_reviews(token TEXT PRIMARY KEY, product TEXT, qty INTEGER, amount REAL, expires INTEGER, fingerprint TEXT, result TEXT)',

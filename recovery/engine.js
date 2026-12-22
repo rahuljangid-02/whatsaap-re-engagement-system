@@ -325,7 +325,7 @@ function build(path, dir, env, call, clock = Date.now) {
       if (a) x.intent = a.intent
     }
     if (s?.status === 'OPT_OUT') return { status: 'OPT_OUT' }
-    const memory=staged?conversation.read(all,phone):null
+    const memory=staged?conversation.get_previous_enquiries(all,phone):null
     if(staged && !s?.pid)memory.hints=s?.hints || conversation.mentions((history||[]).filter(m=>m.at<at),products,fields,now)
     if(staged && s && x.lang!=null)s.lang=x.lang
     // A bare answer only applies to the last delivered permission question.
@@ -567,7 +567,7 @@ function build(path, dir, env, call, clock = Date.now) {
       save(s)
       const reply = {
         ...(staged?{choices:conversation.choices(s,products),selecting:s.selecting,question:s.lastQuestion,conversationClosed:s.conversationClosed,
-          otherItems:conversation.read(all,phone).items.filter(t=>t.id!==s.id).map(t=>t.product),
+          otherItems:conversation.get_previous_enquiries(all,phone).items.filter(t=>t.id!==s.id).map(t=>t.product),
           permissionRequested:!!(s.permissionPrompt&&!s.consent&&!s.conversationClosed&&!terminal(s)&&fields.whatsapp_consent!==false && body.consent!==false)}:{}),
         phase: s.phase, missing:s.missing,
         message: s.reply,

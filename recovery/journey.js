@@ -27,7 +27,7 @@ const labels = {
   gstin: 'gstin',
   alternate: 'alternate_number',
 }
-function collect(s, text, details = {}, profile = {}, allowFreeText=true) {
+function update_customer_details(s, text, details = {}, profile = {}, allowFreeText=true) {
   const d = (s.details ||= {})
   const fields = profile?.custom_fields || {}
   const personal = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ')
@@ -144,7 +144,7 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     return (s.consent ? ['Thanks. ', 'धन्यवाद। ', 'Shukriya. '][s.lang] : 'Permission needs verification. ') + (s.phase==='ESTIMATE'?copy(s,'estimate_followup'):s.question || '')
   }
   if (s.manual) return copy(s, 'manual')
-  const d = collect(s, text, body.details, profile, !x.product && !x.qty)
+  const d = update_customer_details(s, text, body.details, profile, !x.product && !x.qty)
   if (/^change quantity$/i.test(text)) {
     s.qty = 0
     s.reviewRate = s.offer = s.quote = null
@@ -276,4 +276,4 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
   s.question = copy(s, 'review_question')
   return copy(s, 'review', { summary })
 }
-module.exports = { processTurn, copy, collect, missing }
+module.exports = { processTurn, copy, collect: update_customer_details, update_customer_details, missing }
