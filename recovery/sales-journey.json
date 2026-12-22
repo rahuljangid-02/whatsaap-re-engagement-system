@@ -253,7 +253,7 @@
     "delivery_address": "What is the delivery address in {{destination_city}}?",
     "pincode": "What is the six-digit delivery PIN code?",
     "gstin": "What GSTIN should we use for GST billing?",
-    "whatsapp_consent": "May I send up to two WhatsApp reminders about this enquiry? Reply Reminders yes to allow them or No reminders to opt out."
+    "whatsapp_consent": "If you get busy, may I follow up here up to twice about this enquiry?"
   },
   "templates": {
     "estimate": "{{product}} | {{quantity}} {{unit}} x {{rate}} = {{subtotal}} before taxes and delivery. Would you like a written quotation?",
@@ -298,7 +298,7 @@
       "order_request": "{{quote_id}} के लिए Confirm Order या Edit लिखें।",
       "review_question": "कोटेशन बनाएं या बदलें?",
       "edit": "कौन सी जानकारी बदलनी है?",
-      "whatsapp_consent": "क्या इस पूछताछ के लिए दो रिमाइंडर भेज सकते हैं? अनुमति के लिए हाँ रिमाइंडर लिखें।",
+      "whatsapp_consent": "क्या मैं इस पूछताछ के बारे में यहाँ दो बार तक याद दिला सकता हूँ?",
       "followup_first": "{{product}}\n{{next_question}}\nरोकने के लिए STOP लिखें।\nMatrix follow-up",
       "followup_last": "{{product}}\nबाद में याद दिलाएं या पूछताछ बंद करें?\nMatrix follow-up",
       "confirmed": "धन्यवाद {{billing_name}}। आपका ऑर्डर {{order_id}} पक्का है। {{product}} · {{quantity}} {{unit}}।",
@@ -329,7 +329,7 @@
       "order_request": "{{quote_id}} ke liye Confirm Order ya Edit likhein.",
       "review_question": "Quotation banayein ya badlein?",
       "edit": "Kya badalna hai?",
-      "whatsapp_consent": "Kya do reminders bhej sakte hain? Permission ke liye Reminders yes likhein.",
+      "whatsapp_consent": "Agar aap busy ho jaayein, kya main is enquiry ke liye yahan do baar tak follow up kar sakta hoon?",
       "followup_first": "{{product}}\n{{next_question}}\nRokne ke liye STOP likhein.\nMatrix follow-up",
       "followup_last": "{{product}}\nBaad mein yaad dilayein ya enquiry band karein?\nMatrix follow-up",
       "confirmed": "Shukriya {{billing_name}}. Order {{order_id}} confirm ho gaya. {{quantity}} {{unit}} {{product}}.",

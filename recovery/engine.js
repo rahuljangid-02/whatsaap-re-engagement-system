@@ -328,6 +328,15 @@ function build(path, dir, env, call, clock = Date.now) {
     const memory=staged?conversation.read(all,phone):null
     if(staged && !s?.pid)memory.hints=s?.hints || conversation.mentions((history||[]).filter(m=>m.at<at),products,fields,now)
     if(staged && s && x.lang!=null)s.lang=x.lang
+    // A bare answer only applies to the last delivered permission question.
+    if(staged && s?.permissionPrompt && !s.selecting && !s.confirmQty){
+      const priorTurn=history?.find(m=>m.id===s.inboundId)
+      const asked=require('./journey').copy(s,'whatsapp_consent')
+      const visible=!(sync||live) || (priorTurn && !priorTurn.manual && !priorTurn.failed &&
+        history[history.length-2]===priorTurn && priorTurn.replyText?.trim().endsWith(s.permissionText||asked))
+      if(visible && /^(yes|yes please|haan?|han|ji haan|हाँ|हां)[.! ]*$/i.test(text))x.intent='ALLOW_REMINDERS'
+      if(visible && /^(no|no thanks|nope|nahi|नहीं)[.! ]*$/i.test(text))x.intent='NO_REMINDERS'
+    }
     const context=staged?conversation.plan(memory,s,x,text,products,now):{}
     if (s && terminal(s) && !x.product && x.intent !== 'STOP' && !context.reply)
       return { stage: s.stage, order_id: s.order, message: s.reply }
@@ -507,10 +516,11 @@ function build(path, dir, env, call, clock = Date.now) {
 
       if(staged)s.permissionPrompt=false
       if (staged && !context.reply && s.phase && !s.manual && !s.approval && !terminal(s)) {
-        if (body.consent===false || fields.whatsapp_consent===false) s.permissionAsked=true
+        if (body.consent===false || String(fields.whatsapp_consent)==='false') s.permissionAsked=true
         if (!s.consent && !s.remindersDeclined && !s.permissionAsked && ['ESTIMATE','QUOTE_SAVED'].includes(s.phase)) {
           if(s.phase==='ESTIMATE')s.reply=s.reply.replace(/Would you like a written quotation\?|Quotation chahiye\?|कोटेशन चाहिए\?/i,'Written quote · Change quantity')
-          s.reply+='\n\n'+require('./journey').copy(s,'whatsapp_consent')
+          s.permissionText=require('./journey').copy(s,'whatsapp_consent')
+          s.reply+='\n\n'+s.permissionText
           s.permissionPrompt=s.permissionAsked=true
         }
         if(s.phase==='ORDER_PENDING') s.reason=null

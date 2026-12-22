@@ -50,6 +50,19 @@ async function test() {
   assert.equal(form.missing[0], 'quantity')
   await assert.rejects(send('{"materials":["P001","INVALID"]}', picker), /unknown material/)
   assert.equal(app.active(picker).product, 'White Cement')
+  const testBuyer='+12025550162'
+  const estimate=await send('30 bags cement',testBuyer)
+  assert.ok(estimate.permissionRequested)
+  assert.equal(estimate.next,null)
+  const denied=await send('No',testBuyer)
+  assert.equal(denied.conversationClosed,false)
+  assert.equal(denied.next,null)
+  assert.equal((await send('Written quote',testBuyer)).missing[0],'billing_type')
+  const repeat='+12025550163'
+  await send('30 bags Cement',repeat)
+  assert.ok((await send('Haan',repeat)).next)
+  const changed=await send('40 bags Cement',repeat)
+  assert.ok(changed.next && !changed.permissionRequested)
   const langPhone='+12025550159'
   await send('100 bags Cement',langPhone)
   const pipe=await send('PVC pipes chaiye mujhe',langPhone)

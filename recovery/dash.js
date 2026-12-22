@@ -191,7 +191,7 @@ async function refresh() {
               !s.permission ? 'No reminder permission' :
               s.waitingForSelection ? 'Waiting for material choice' :
               s.reminders >= 2 ? 'Reminder limit reached' :
-              s.due ? 'Reminder scheduled' : 'No active reminder',
+              s.due ? (d.reminderOwner==='kipps' ? 'Estimated Kipps timer' : 'Reminder scheduled') : 'No active reminder',
             d.simulator && s.reminders ? s.reminders + ' of 2 reminders previewed' : '',
             s.amount ? money(s.amount) + ' at risk' : '',
           ]
@@ -429,8 +429,8 @@ function showActions(r) {
   group.replaceChildren()
   const actions = new Set([...(r.choices || []), ...(r.otherItems || [])])
   if (r.permissionRequested) {
-    actions.add('Reminders yes')
-    actions.add('No reminders')
+    actions.add('Yes')
+    actions.add('No')
   }
   if (r.status !== 'OPT_OUT') actions.add('My enquiries')
   for (const label of actions) {

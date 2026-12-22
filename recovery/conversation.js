@@ -164,6 +164,7 @@ function plan(mem, s, x, text, products, now) {
     return {reply:ask+' '+options.join(' · '),selecting:options}
   }
   if (['STOP', 'DECLINE', 'HUMAN'].includes(x.intent) || s?.approval || s?.takeover) return {}
+  if (x.intent === 'ALLOW_REMINDERS') return {}
   if (x.intent === 'NO_REMINDERS')
     return {
       reply: say(
@@ -325,21 +326,7 @@ function plan(mem, s, x, text, products, now) {
   )
     return pick(s?.selecting || recent[0].reply.selecting)
   if (!x.product && items.length > 1 && x.intent === 'QUOTE_REQUEST' && !s?.phase) return pick()
-  if (!x.product && yes.test(text) && s?.permissionPrompt && s.quote)
-    return {
-      reply: 'Choose Order to review the order, or Reminders yes to allow reminders.',
-      keepReview: true,
-    }
-  if (!x.product && yes.test(text) && s?.permissionPrompt)
-    return {
-      reply: say(
-        s,
-        'Please choose Written quote or Reminders yes.',
-        'Written quote या Reminders yes चुनें।',
-        'Written quote ya Reminders yes chunein.',
-      ),
-      keepReview: true,
-    }
+  if (!x.product && yes.test(text) && s?.permissionPrompt) return {reply:s.question,keepReview:true}
   if (!x.product && yes.test(text) && s?.phase !== 'ESTIMATE')
     return {
       reply: s?.question || (list.length ? ask + ' ' + list.join(' · ') : 'Which material do you need?'),

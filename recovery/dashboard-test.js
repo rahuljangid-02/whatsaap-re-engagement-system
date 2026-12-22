@@ -60,7 +60,7 @@ async function test() {
   $('turn').value = '20 pieces'
   $('try').dispatchEvent(new window.Event('submit'))
   await wait()
-  await choose('Reminders yes')
+  await choose('Yes')
   assert.ok(app.active(phone).due)
   await choose('Written quote')
   await choose('Individual')

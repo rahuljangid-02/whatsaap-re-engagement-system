@@ -137,11 +137,11 @@ function processTurn(s, x, p, stock, now, ops, body, profile) {
     return x.intent === 'STOP' ? copy(s, 'opt_out') : x.intent === 'DECLINE' ? copy(s, 'closed') : reply
   }
 
-  if (/^(reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text)) {
+  if (x.intent==='ALLOW_REMINDERS' || /^(reminders? yes|yes reminders?|remind me|हाँ रिमाइंडर)$/i.test(text)) {
     if (body.consent !== false && String(profile?.custom_fields?.whatsapp_consent) !== 'false')
       s.consent = true
     if(s.consent)s.remindersDeclined=false
-    return (s.consent ? 'Reminders enabled. ' : 'Permission needs verification. ') + (s.question || '')
+    return (s.consent ? ['Thanks. ', 'धन्यवाद। ', 'Shukriya. '][s.lang] : 'Permission needs verification. ') + (s.phase==='ESTIMATE'?copy(s,'estimate_followup'):s.question || '')
   }
   if (s.manual) return copy(s, 'manual')
   const d = collect(s, text, body.details, profile, !x.product && !x.qty)

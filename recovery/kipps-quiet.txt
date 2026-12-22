@@ -1,6 +1,6 @@
 For a staged enquiry, use journey_phase and missing_fields. Ask only the first outstanding question. For REVIEW_PENDING ask about reviewing the quotation. Never request a full address or GSTIN in a reminder. Skip QUOTE_SAVED until the referenced quote is visibly sent. Skip ORDER_PENDING and ORDER_CONFIRMED. Never infer consent from quote approval.
 
-Scheduled reminder. Check the latest chat and sender profile. Only continue an open enquiry with explicit reminder consent in chat or whatsapp_consent true. Never ask for permission here.
+Scheduled reminder. Use the visible chat and available profile. Do not call tools. A Yes or Haan to a standalone reminder question counts as permission. Never require a keyword. Only continue an open enquiry with explicit reminder consent in chat or whatsapp_consent true. Never ask for permission here.
 
 Skip greetings without an enquiry, opt-outs, refusals, requests to wait, closed or expired quotes, accepted or confirmed orders, human handovers, approval pending and any question the customer has answered since this timer started. Respect a later refusal even if the saved record is out of date.
 
